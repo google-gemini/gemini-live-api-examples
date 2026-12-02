@@ -18,7 +18,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"strings"
@@ -165,7 +165,7 @@ func (r *pcmRing) Clear() {
 func runOneShotPrompt(ctx context.Context, client *genai.Client, opts cliOptions) error {
 	session, err := client.Live.Connect(ctx, opts.Model, buildConnectConfig(opts))
 	if err != nil {
-		return fmt.Errorf("live connect (%s): %w", opts.Model, err)
+		return fmt.Errorf("connecting to live model %q: %w", opts.Model, err)
 	}
 	defer func() { _ = session.Close() }()
 
@@ -214,7 +214,7 @@ func runOneShotPrompt(ctx context.Context, client *genai.Client, opts cliOptions
 func runInteractiveAudio(ctx context.Context, client *genai.Client, opts cliOptions) error {
 	session, err := client.Live.Connect(ctx, opts.Model, buildConnectConfig(opts))
 	if err != nil {
-		return fmt.Errorf("live connect (%s): %w", opts.Model, err)
+		return fmt.Errorf("connecting to live model %q: %w", opts.Model, err)
 	}
 	defer func() { _ = session.Close() }()
 
@@ -301,7 +301,7 @@ func runInteractiveAudio(ctx context.Context, client *genai.Client, opts cliOpti
 					},
 				}); err != nil {
 					if ctx.Err() == nil {
-						log.Printf("send audio error: %v", err)
+						slog.Warn("sending microphone audio failed", "err", err)
 					}
 					return
 				}
@@ -353,6 +353,24 @@ func runInteractiveAudio(ctx context.Context, client *genai.Client, opts cliOpti
 	}
 }
 
+func run(ctx context.Context, opts cliOptions) error {
+	client, err := newGenAIClient(ctx)
+	if err != nil {
+		return err
+	}
+	if opts.ListVoices {
+		return listPrebuiltVoices(ctx, client)
+	}
+	if opts.Prompt != "" {
+		return runOneShotPrompt(ctx, client, opts)
+	}
+	if err := runInteractiveAudio(ctx, client, opts); err != nil {
+		return err
+	}
+	fmt.Println("\nConnection closed.")
+	return nil
+}
+
 func main() {
 	envModel := strings.TrimSpace(os.Getenv("MODEL"))
 	if envModel == "" {
@@ -370,27 +388,8 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	client, err := newGenAIClient(ctx)
-	if err != nil {
-		log.Fatal(err)
+	if err := run(ctx, opts); err != nil {
+		slog.Error("command failed", "err", err)
+		os.Exit(1)
 	}
-
-	if opts.ListVoices {
-		if err := listPrebuiltVoices(ctx, client); err != nil {
-			log.Fatal(err)
-		}
-		return
-	}
-
-	if opts.Prompt != "" {
-		if err := runOneShotPrompt(ctx, client, opts); err != nil {
-			log.Fatal(err)
-		}
-		return
-	}
-
-	if err := runInteractiveAudio(ctx, client, opts); err != nil {
-		log.Fatal(err)
-	}
-	fmt.Println("\nConnection closed.")
 }

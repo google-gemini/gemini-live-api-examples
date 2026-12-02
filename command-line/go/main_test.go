@@ -15,54 +15,77 @@
 package main
 
 import (
+	"bytes"
 	"testing"
 
 	"google.golang.org/genai"
 )
 
 func TestBuildConnectConfig(t *testing.T) {
-	cfg := buildConnectConfig(cliOptions{
-		Model:         defaultModel,
-		Voice:         "Fola",
-		ThinkingLevel: "MINIMAL",
-	})
-	if len(cfg.ResponseModalities) != 1 || cfg.ResponseModalities[0] != genai.ModalityAudio {
-		t.Fatalf("ResponseModalities = %v, want [AUDIO]", cfg.ResponseModalities)
-	}
-	if cfg.SpeechConfig == nil || cfg.SpeechConfig.VoiceConfig.PrebuiltVoiceConfig.VoiceName != "Fola" {
-		t.Fatalf("VoiceName mismatch: %+v", cfg.SpeechConfig)
-	}
-	if cfg.ThinkingConfig != nil {
-		t.Errorf("expected nil ThinkingConfig for MINIMAL, got %+v", cfg.ThinkingConfig)
+	tests := []struct {
+		name              string
+		opts              cliOptions
+		wantVoice         string
+		wantThinkingLevel genai.ThinkingLevel
+	}{
+		{
+			name:              "minimal_omits_thinking_config",
+			opts:              cliOptions{Model: defaultModel, Voice: "Fola", ThinkingLevel: "MINIMAL"},
+			wantVoice:         "Fola",
+			wantThinkingLevel: "",
+		},
+		{
+			name:              "medium_sets_uppercase_thinking_level",
+			opts:              cliOptions{Model: defaultModel, Voice: "Puck", ThinkingLevel: "medium"},
+			wantVoice:         "Puck",
+			wantThinkingLevel: genai.ThinkingLevel("MEDIUM"),
+		},
 	}
 
-	deep := buildConnectConfig(cliOptions{
-		Model:         defaultModel,
-		Voice:         "Puck",
-		ThinkingLevel: "medium",
-	})
-	if deep.ThinkingConfig == nil || deep.ThinkingConfig.ThinkingLevel != genai.ThinkingLevel("MEDIUM") {
-		t.Errorf("ThinkingConfig = %+v, want MEDIUM", deep.ThinkingConfig)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := buildConnectConfig(tc.opts)
+			if len(cfg.ResponseModalities) != 1 || cfg.ResponseModalities[0] != genai.ModalityAudio {
+				t.Fatalf("buildConnectConfig(%+v).ResponseModalities = %v, want [%q]",
+					tc.opts, cfg.ResponseModalities, genai.ModalityAudio)
+			}
+			gotVoice := ""
+			if cfg.SpeechConfig != nil && cfg.SpeechConfig.VoiceConfig != nil && cfg.SpeechConfig.VoiceConfig.PrebuiltVoiceConfig != nil {
+				gotVoice = cfg.SpeechConfig.VoiceConfig.PrebuiltVoiceConfig.VoiceName
+			}
+			if gotVoice != tc.wantVoice {
+				t.Errorf("buildConnectConfig(%+v).VoiceName = %q, want %q", tc.opts, gotVoice, tc.wantVoice)
+			}
+			var gotThinking genai.ThinkingLevel
+			if cfg.ThinkingConfig != nil {
+				gotThinking = cfg.ThinkingConfig.ThinkingLevel
+			}
+			if gotThinking != tc.wantThinkingLevel {
+				t.Errorf("buildConnectConfig(%+v).ThinkingLevel = %q, want %q",
+					tc.opts, gotThinking, tc.wantThinkingLevel)
+			}
+		})
 	}
 }
 
-func TestPCMRingReadWriteClear(t *testing.T) {
-	var r pcmRing
-	r.Write([]byte{1, 2, 3, 4})
-	dst := make([]byte, 6)
-	r.ReadInto(dst)
+func TestPCMRing_ReadWriteClear(t *testing.T) {
+	var ring pcmRing
+	input := []byte{1, 2, 3, 4}
+	ring.Write(input)
+
+	got := make([]byte, 6)
+	ring.ReadInto(got)
 	want := []byte{1, 2, 3, 4, 0, 0}
-	for i := range want {
-		if dst[i] != want[i] {
-			t.Fatalf("dst[%d] = %d, want %d", i, dst[i], want[i])
-		}
+	if !bytes.Equal(got, want) {
+		t.Errorf("pcmRing.ReadInto(len=6) after Write(%v) = %v, want %v", input, got, want)
 	}
-	r.Write([]byte{9, 8, 7})
-	r.Clear()
-	r.ReadInto(dst[:3])
-	for i := 0; i < 3; i++ {
-		if dst[i] != 0 {
-			t.Fatalf("expected silence after Clear, got %v", dst[:3])
-		}
+
+	ring.Write([]byte{9, 8, 7})
+	ring.Clear()
+	gotAfterClear := make([]byte, 3)
+	ring.ReadInto(gotAfterClear)
+	wantSilence := []byte{0, 0, 0}
+	if !bytes.Equal(gotAfterClear, wantSilence) {
+		t.Errorf("pcmRing.ReadInto(len=3) after Clear() = %v, want %v", gotAfterClear, wantSilence)
 	}
 }
