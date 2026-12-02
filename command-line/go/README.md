@@ -6,7 +6,7 @@ A minimal Go command-line app that streams microphone audio to **Gemini 4 Live**
 
 ## Setup
 
-1. Install **Go 1.24+** (with a C compiler available for `malgo` / miniaudio; no external PortAudio install required).
+1. Install **Go 1.27+** (with a C compiler available for `malgo` / miniaudio; no external PortAudio install required).
 
 2. Export your Gemini API key:
    ```bash
