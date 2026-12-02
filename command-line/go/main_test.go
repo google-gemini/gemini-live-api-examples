@@ -69,18 +69,25 @@ func TestBuildConnectConfig(t *testing.T) {
 }
 
 func TestPCMRing_ReadWriteClear(t *testing.T) {
-	var ring pcmRing
-	input := []byte{1, 2, 3, 4}
-	ring.Write(input)
+	ring := newPCMRing(4)
+	// Below prebuffer threshold: ReadInto yields silence until primed.
+	ring.Write([]byte{1, 2})
+	pre := make([]byte, 2)
+	ring.ReadInto(pre)
+	if !bytes.Equal(pre, []byte{0, 0}) {
+		t.Errorf("pcmRing.ReadInto(len=2) before prebuffer reached = %v, want [0 0]", pre)
+	}
 
+	// Writing 2 more bytes reaches prebuffer=4 and primes playback.
+	ring.Write([]byte{3, 4})
 	got := make([]byte, 6)
 	ring.ReadInto(got)
 	want := []byte{1, 2, 3, 4, 0, 0}
 	if !bytes.Equal(got, want) {
-		t.Errorf("pcmRing.ReadInto(len=6) after Write(%v) = %v, want %v", input, got, want)
+		t.Errorf("pcmRing.ReadInto(len=6) after Write([1 2 3 4]) = %v, want %v", got, want)
 	}
 
-	ring.Write([]byte{9, 8, 7})
+	ring.Write([]byte{9, 8, 7, 6})
 	ring.Clear()
 	gotAfterClear := make([]byte, 3)
 	ring.ReadInto(gotAfterClear)

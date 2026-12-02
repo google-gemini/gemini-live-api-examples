@@ -30,6 +30,9 @@ go run . --list-voices
 # Choose a different voice or enable background reasoning (LOW, MEDIUM, HIGH)
 go run . --voice Puck --thinking LOW
 
-# Headless one-shot text prompt (useful for verifying connectivity without mic/speaker)
-go run . --prompt "Say hello in three words."
+# Headless one-shot text prompt (add --play to hear it or --save-wav out.wav to inspect)
+go run . --prompt "Say hello in three words." --play --save-wav /tmp/reply.wav
+
+# Using laptop speakers without headphones (mutes mic while Gemini speaks to prevent echo barge-in)
+go run . --mute-while-speaking --debug
 ```
