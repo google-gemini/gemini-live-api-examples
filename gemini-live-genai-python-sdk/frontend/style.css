@@ -146,7 +146,7 @@ header {
   animation: pulse 1.5s infinite;
 }
 
-.interaction-status.requires-action {
+.interaction-status.idle {
   background-color: #e8f0fe;
   color: #1a73e8;
 }

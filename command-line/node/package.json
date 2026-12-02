@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "@google/genai": "^1.43.0",
+    "@google/genai": "^3.2.0",
     "mic": "^2.1.2",
     "speaker": "^0.5.5"
   },

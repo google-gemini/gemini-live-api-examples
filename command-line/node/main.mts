@@ -2,13 +2,13 @@ import { GoogleGenAI, Modality, type LiveServerMessage } from '@google/genai';
 import mic from 'mic';
 import Speaker from 'speaker';
 
-const ai = new GoogleGenAI({});
+const ai = new GoogleGenAI({ httpOptions: { apiVersion: 'v1beta' } });
 // WARNING: Do not use API keys in client-side (browser based) applications
 // Consider using Ephemeral Tokens instead
 // More information at: https://ai.google.dev/gemini-api/docs/ephemeral-tokens
 
 // --- Live API config ---
-const model = 'gemini-3.8-live';
+const model = 'gemini-4-live';
 const config = {
   responseModalities: [Modality.AUDIO],
   systemInstruction: "You are a helpful and friendly AI assistant.",

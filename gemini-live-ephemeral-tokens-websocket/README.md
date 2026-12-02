@@ -92,15 +92,20 @@ class MyTool extends FunctionCallDefinition {
 
 ## Configuration Options
 
-- **Model**: `gemini-3.8-live` (default)
-- **Voice**: Puck, Charon, Kore, Fenrir, Aoede
-- **Response**: Audio, text, or both
+- **Model**: `gemini-4-live` (default)
+- **Thinking Level**: Unified on `gemini-4-live` via `thinkingConfig.thinkingLevel`:
+  - `Default / MINIMAL` (omitted): Fast low-latency dialogue; supports `NON_BLOCKING` (default) and explicit `BLOCKING` tools with function response scheduling (`SILENT`, `WHEN_IDLE`, `INTERRUPT`).
+  - `LOW`, `MEDIUM`, `HIGH`: Deeper background reasoning; all tools are sent as `NON_BLOCKING` without response scheduling, and lifecycle is tracked via `serverContent.interactionStatus` (`IN_PROGRESS` vs `IDLE`).
+- **Voice**: Includes quick presets (`Fola` (default), `Puck`, `Charon`, `Kore`, `Fenrir`, `Aoede`). `gemini-4-live` supports the extended voice library (2,000+ preset voices via `GET /v1beta/voices?type=prebuilt` or `client.voices.list(type_=["prebuilt"])`) plus custom Voice replication (`voice_...` / `voicekey_...` in `speechConfig.voiceConfig.voice`) for Paid Tier 3 projects, and optional `speechConfig.languageCode`. Designed voices are not supported on `gemini-4-live`.
+- **Proactive Audio & Video**: Proactive audio is permanently enabled on `gemini-4-live` and cannot be disabled. Enable **Proactive Video** (`proactivity: { proactiveVideo: true }`) to respond proactively to camera/screen frames (requires default `turnCoverage: "TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO"` or `"TURN_INCLUDES_ALL_INPUT"`).
+- **Mid-session Updates**: Raw WebSocket sessions can update `systemInstruction` or `tools` without reconnecting via `BidiGenerateContentContextUpdate` (note: invalidates the session prefix cache).
+- **Response**: Audio (with optional input/output transcriptions) or text (one response modality per session)
 - **Tools**: Custom functions or Google Search grounding
 
 ## Security & Architecture
 
-This demo uses the **Ephemeral Token** approach:
+This demo uses the **Ephemeral Token** approach over `v1beta`:
 
-1.  **Backend**: Uses `GEMINI_API_KEY` to request a short-lived (ephemeral) token via the `google-genai` SDK.
+1.  **Backend**: Uses `GEMINI_API_KEY` with `google-genai >= 3.2.0` (`http_options={"api_version": "v1beta"}`) to request a short-lived (ephemeral) token via `client.auth_tokens.create`. *(If calling `POST https://generativelanguage.googleapis.com/v1beta/auth_tokens` directly over HTTP/REST without the SDK, pass `bidiGenerateContentSetup` with `generationConfig`.)*
 2.  **Frontend**: Fetches this token from the backend `/api/token` endpoint.
-3.  **Direct Connection**: The browser establishes a WebSocket connection directly to `generativelanguage.googleapis.com` using the token, bypassing the proxy for data streaming.
+3.  **Direct Connection**: The browser establishes a `v1beta` WebSocket connection directly to `generativelanguage.googleapis.com` using the token, bypassing the proxy for data streaming.

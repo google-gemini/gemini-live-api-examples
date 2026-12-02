@@ -24,10 +24,10 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 # Initialize the Gemini GenAI client
 if not GEMINI_API_KEY:
     print("⚠️ Warning: GEMINI_API_KEY not found in environment. Please set it in .env or as an environment variable.")
-    # Fallback to default client which might pick up GOOGLE_API_KEY
-    client = genai.Client()
+    # Fallback to default client which might pick up GEMINI_API_KEY / GOOGLE_API_KEY
+    client = genai.Client(http_options={"api_version": "v1beta"})
 else:
-    client = genai.Client(api_key=GEMINI_API_KEY)
+    client = genai.Client(api_key=GEMINI_API_KEY, http_options={"api_version": "v1beta"})
 
 
 async def get_ephemeral_token(request):
@@ -124,7 +124,7 @@ async def main():
 ║  🔑 API Endpoint:  POST /api/token                         ║
 ║                                                            ║
 ║  Instructions:                                             ║
-║  1. Ensure GOOGLE_API_KEY is set in your environment       ║
+║  1. Ensure GEMINI_API_KEY is set in your environment       ║
 ║  2. Open http://localhost:{HTTP_PORT} in your browser              ║
 ║  3. Click Connect to start!                                ║
 ║                                                            ║
