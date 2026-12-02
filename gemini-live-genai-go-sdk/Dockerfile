@@ -1,4 +1,5 @@
-FROM golang:1.24 AS build
+FROM golang:1.27-bookworm AS build
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
