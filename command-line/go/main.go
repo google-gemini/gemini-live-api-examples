@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -23,7 +24,9 @@ import (
 	"os/signal"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/gen2brain/malgo"
 	"google.golang.org/genai"
@@ -36,14 +39,24 @@ const (
 	sendSampleRate    = 16000
 	receiveSampleRate = 24000
 	channels          = 1
+	// micBatchBytes matches command-line/python/main.py (1024 frames * 2 bytes = 64ms @ 16kHz).
+	micBatchBytes = 1024 * 2
+	// playbackPrebufferBytes holds ~100ms of 24kHz mono s16le PCM before
+	// starting playback so an initial 2-byte chunk and network jitter do not
+	// cause clicks or underruns.
+	playbackPrebufferBytes = (receiveSampleRate * 2) / 10
 )
 
 type cliOptions struct {
-	Model         string
-	Voice         string
-	ThinkingLevel string
-	ListVoices    bool
-	Prompt        string
+	Model             string
+	Voice             string
+	ThinkingLevel     string
+	ListVoices        bool
+	Prompt            string
+	PlayPrompt        bool
+	SaveWAV           string
+	MuteWhileSpeaking bool
+	Debug             bool
 }
 
 func buildConnectConfig(opts cliOptions) *genai.LiveConnectConfig {
@@ -131,35 +144,166 @@ func listPrebuiltVoices(ctx context.Context, client *genai.Client) error {
 	return nil
 }
 
-// pcmRing is a thread-safe byte FIFO for 24 kHz s16le speaker playback that
-// supports immediate flush on user barge-in (Interrupted).
+// pcmRing is a thread-safe byte FIFO for 24 kHz s16le speaker playback with
+// optional jitter pre-buffering and immediate flush on barge-in (Interrupted).
 type pcmRing struct {
-	mu  sync.Mutex
-	buf []byte
+	mu             sync.Mutex
+	buf            []byte
+	prebufferBytes int
+	primed         bool
+	underruns      int64
+}
+
+func newPCMRing(prebufferBytes int) *pcmRing {
+	return &pcmRing{prebufferBytes: prebufferBytes}
 }
 
 func (r *pcmRing) Write(p []byte) {
+	if len(p) == 0 {
+		return
+	}
 	r.mu.Lock()
 	r.buf = append(r.buf, p...)
+	if !r.primed && len(r.buf) >= r.prebufferBytes {
+		r.primed = true
+	}
+	r.mu.Unlock()
+}
+
+// Flush marks the current turn complete so any tail shorter than prebufferBytes
+// still plays out cleanly.
+func (r *pcmRing) Flush() {
+	r.mu.Lock()
+	if len(r.buf) > 0 {
+		r.primed = true
+	}
 	r.mu.Unlock()
 }
 
 func (r *pcmRing) ReadInto(dst []byte) {
 	r.mu.Lock()
+	if !r.primed || len(r.buf) == 0 {
+		if r.primed && len(r.buf) == 0 {
+			r.primed = false
+			r.underruns++
+		}
+		r.mu.Unlock()
+		clear(dst)
+		return
+	}
 	n := copy(dst, r.buf)
-	if n > 0 {
+	if n == len(r.buf) {
+		r.buf = r.buf[:0]
+	} else {
 		r.buf = r.buf[n:]
 	}
 	r.mu.Unlock()
-	for i := n; i < len(dst); i++ {
-		dst[i] = 0
+	if n < len(dst) {
+		clear(dst[n:])
 	}
 }
 
 func (r *pcmRing) Clear() {
 	r.mu.Lock()
 	r.buf = r.buf[:0]
+	r.primed = false
 	r.mu.Unlock()
+}
+
+func (r *pcmRing) BufferedBytes() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.buf)
+}
+
+func (r *pcmRing) Underruns() int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.underruns
+}
+
+func writeWAVFile(path string, pcm []byte, sampleRate int) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return fmt.Errorf("creating wav %q: %w", path, err)
+	}
+	defer func() { _ = f.Close() }()
+
+	dataSize := uint32(len(pcm))
+	byteRate := uint32(sampleRate * channels * 2)
+	blockAlign := uint16(channels * 2)
+
+	var hdr [44]byte
+	copy(hdr[0:4], "RIFF")
+	binary.LittleEndian.PutUint32(hdr[4:8], 36+dataSize)
+	copy(hdr[8:12], "WAVE")
+	copy(hdr[12:16], "fmt ")
+	binary.LittleEndian.PutUint32(hdr[16:20], 16)
+	binary.LittleEndian.PutUint16(hdr[20:22], 1) // PCM
+	binary.LittleEndian.PutUint16(hdr[22:24], channels)
+	binary.LittleEndian.PutUint32(hdr[24:28], uint32(sampleRate))
+	binary.LittleEndian.PutUint32(hdr[28:32], byteRate)
+	binary.LittleEndian.PutUint16(hdr[32:34], blockAlign)
+	binary.LittleEndian.PutUint16(hdr[34:36], 16)
+	copy(hdr[36:40], "data")
+	binary.LittleEndian.PutUint32(hdr[40:44], dataSize)
+
+	if _, err := f.Write(hdr[:]); err != nil {
+		return fmt.Errorf("writing wav header %q: %w", path, err)
+	}
+	if _, err := f.Write(pcm); err != nil {
+		return fmt.Errorf("writing wav data %q: %w", path, err)
+	}
+	return nil
+}
+
+func playPCMBytes(ctx context.Context, pcm []byte) error {
+	audioCtx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
+	if err != nil {
+		return fmt.Errorf("initializing audio context: %w", err)
+	}
+	defer func() {
+		_ = audioCtx.Uninit()
+		audioCtx.Free()
+	}()
+
+	playback := newPCMRing(0)
+	playback.Write(pcm)
+	playback.Flush()
+
+	playCfg := malgo.DefaultDeviceConfig(malgo.Playback)
+	playCfg.Playback.Format = malgo.FormatS16
+	playCfg.Playback.Channels = channels
+	playCfg.SampleRate = receiveSampleRate
+	playCfg.Alsa.NoMMap = 1
+
+	playDev, err := malgo.InitDevice(audioCtx.Context, playCfg, malgo.DeviceCallbacks{
+		Data: func(output, _ []byte, _ uint32) {
+			playback.ReadInto(output)
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("initializing playback device: %w", err)
+	}
+	defer playDev.Uninit()
+
+	if err := playDev.Start(); err != nil {
+		return fmt.Errorf("starting playback: %w", err)
+	}
+
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			if playback.BufferedBytes() == 0 {
+				time.Sleep(50 * time.Millisecond)
+				return nil
+			}
+		}
+	}
 }
 
 func runOneShotPrompt(ctx context.Context, client *genai.Client, opts cliOptions) error {
@@ -177,15 +321,15 @@ func runOneShotPrompt(ctx context.Context, client *genai.Client, opts cliOptions
 	if err := session.SendRealtimeInput(genai.LiveSendRealtimeInputParameters{
 		Text: opts.Prompt,
 	}); err != nil {
-		return fmt.Errorf("send prompt: %w", err)
+		return fmt.Errorf("sending prompt: %w", err)
 	}
 
-	var audioBytes int
+	var pcm []byte
 	sawInProgress := false
 	for {
 		msg, err := session.Receive()
 		if err != nil {
-			return fmt.Errorf("receive: %w", err)
+			return fmt.Errorf("receiving response: %w", err)
 		}
 		sc := msg.ServerContent
 		if sc == nil {
@@ -193,8 +337,8 @@ func runOneShotPrompt(ctx context.Context, client *genai.Client, opts cliOptions
 		}
 		if sc.ModelTurn != nil {
 			for _, part := range sc.ModelTurn.Parts {
-				if part.InlineData != nil {
-					audioBytes += len(part.InlineData.Data)
+				if part.InlineData != nil && len(part.InlineData.Data) > 0 {
+					pcm = append(pcm, part.InlineData.Data...)
 				}
 			}
 		}
@@ -205,10 +349,22 @@ func runOneShotPrompt(ctx context.Context, client *genai.Client, opts cliOptions
 			sawInProgress = true
 		}
 		if sc.InteractionStatus == "IDLE" || (sc.TurnComplete && !sawInProgress) {
-			fmt.Printf("\n[Done: received %d bytes of 24kHz PCM audio]\n", audioBytes)
-			return nil
+			fmt.Printf("\n[Done: received %d bytes (%.2fs) of 24kHz PCM audio]\n",
+				len(pcm), float64(len(pcm))/float64(receiveSampleRate*2))
+			break
 		}
 	}
+
+	if opts.SaveWAV != "" {
+		if err := writeWAVFile(opts.SaveWAV, pcm, receiveSampleRate); err != nil {
+			return err
+		}
+		fmt.Printf("[Saved WAV to %s]\n", opts.SaveWAV)
+	}
+	if opts.PlayPrompt && len(pcm) > 0 {
+		return playPCMBytes(ctx, pcm)
+	}
+	return nil
 }
 
 func runInteractiveAudio(ctx context.Context, client *genai.Client, opts cliOptions) error {
@@ -225,17 +381,21 @@ func runInteractiveAudio(ctx context.Context, client *genai.Client, opts cliOpti
 
 	audioCtx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
 	if err != nil {
-		return fmt.Errorf("init audio context: %w", err)
+		return fmt.Errorf("initializing audio context: %w", err)
 	}
 	defer func() {
 		_ = audioCtx.Uninit()
 		audioCtx.Free()
 	}()
 
-	micCh := make(chan []byte, 8)
-	var playback pcmRing
+	micCh := make(chan []byte, 16)
+	playback := newPCMRing(playbackPrebufferBytes)
+	var modelSpeaking atomic.Bool
 
-	// 16 kHz mono s16le microphone capture device.
+	// Batch mic frames to micBatchBytes (64ms @ 16kHz) before sending over WS.
+	var micAccumMu sync.Mutex
+	micAccum := make([]byte, 0, micBatchBytes*2)
+
 	captureCfg := malgo.DefaultDeviceConfig(malgo.Capture)
 	captureCfg.Capture.Format = malgo.FormatS16
 	captureCfg.Capture.Channels = channels
@@ -247,21 +407,28 @@ func runInteractiveAudio(ctx context.Context, client *genai.Client, opts cliOpti
 			if len(input) == 0 {
 				return
 			}
-			chunk := make([]byte, len(input))
-			copy(chunk, input)
-			select {
-			case micCh <- chunk:
-			default:
-				// Drop oldest frame under backpressure to keep latency low.
+			if opts.MuteWhileSpeaking && (modelSpeaking.Load() || playback.BufferedBytes() > 0) {
+				return
 			}
+			micAccumMu.Lock()
+			micAccum = append(micAccum, input...)
+			for len(micAccum) >= micBatchBytes {
+				chunk := make([]byte, micBatchBytes)
+				copy(chunk, micAccum[:micBatchBytes])
+				micAccum = micAccum[micBatchBytes:]
+				select {
+				case micCh <- chunk:
+				default:
+				}
+			}
+			micAccumMu.Unlock()
 		},
 	})
 	if err != nil {
-		return fmt.Errorf("init capture device: %w", err)
+		return fmt.Errorf("initializing capture device: %w", err)
 	}
 	defer captureDev.Uninit()
 
-	// 24 kHz mono s16le speaker playback device.
 	playCfg := malgo.DefaultDeviceConfig(malgo.Playback)
 	playCfg.Playback.Format = malgo.FormatS16
 	playCfg.Playback.Channels = channels
@@ -274,18 +441,25 @@ func runInteractiveAudio(ctx context.Context, client *genai.Client, opts cliOpti
 		},
 	})
 	if err != nil {
-		return fmt.Errorf("init playback device: %w", err)
+		return fmt.Errorf("initializing playback device: %w", err)
 	}
 	defer playDev.Uninit()
 
 	if err := captureDev.Start(); err != nil {
-		return fmt.Errorf("start capture: %w", err)
+		return fmt.Errorf("starting capture: %w", err)
 	}
 	if err := playDev.Start(); err != nil {
-		return fmt.Errorf("start playback: %w", err)
+		return fmt.Errorf("starting playback: %w", err)
 	}
 
 	fmt.Printf("Connected to Gemini (%s, voice=%s). Start speaking! Press Ctrl+C to quit.\n", opts.Model, opts.Voice)
+	if opts.Debug {
+		slog.Info("audio devices started",
+			"captureRate", captureDev.SampleRate(),
+			"playbackRate", playDev.SampleRate(),
+			"prebufferBytes", playbackPrebufferBytes,
+			"muteWhileSpeaking", opts.MuteWhileSpeaking)
+	}
 
 	// Send microphone audio upstream.
 	go func() {
@@ -317,7 +491,7 @@ func runInteractiveAudio(ctx context.Context, client *genai.Client, opts cliOpti
 			if ctx.Err() != nil {
 				return nil
 			}
-			return fmt.Errorf("receive: %w", err)
+			return fmt.Errorf("receiving response: %w", err)
 		}
 		sc := msg.ServerContent
 		if sc == nil {
@@ -325,10 +499,17 @@ func runInteractiveAudio(ctx context.Context, client *genai.Client, opts cliOpti
 		}
 		if sc.Interrupted {
 			playback.Clear()
+			modelSpeaking.Store(false)
+			if opts.Debug {
+				slog.Info("turn interrupted (playback buffer cleared)")
+			} else {
+				fmt.Print(" [interrupted]\n")
+			}
 		}
 		if sc.ModelTurn != nil {
 			for _, part := range sc.ModelTurn.Parts {
 				if part.InlineData != nil && len(part.InlineData.Data) > 0 {
+					modelSpeaking.Store(true)
 					playback.Write(part.InlineData.Data)
 				}
 			}
@@ -348,6 +529,11 @@ func runInteractiveAudio(ctx context.Context, client *genai.Client, opts cliOpti
 			fmt.Printf("\033[3m%s\033[0m", sc.InputTranscription.Text)
 		}
 		if sc.TurnComplete {
+			playback.Flush()
+			modelSpeaking.Store(false)
+			if opts.Debug {
+				slog.Info("turn complete", "bufferedBytes", playback.BufferedBytes(), "underruns", playback.Underruns())
+			}
 			fmt.Println()
 		}
 	}
@@ -382,7 +568,11 @@ func main() {
 	flag.StringVar(&opts.Voice, "voice", defaultVoice, "Prebuilt voice name from the extended voice library")
 	flag.StringVar(&opts.ThinkingLevel, "thinking", "MINIMAL", "Thinking level: MINIMAL (default), LOW, MEDIUM, HIGH")
 	flag.BoolVar(&opts.ListVoices, "list-voices", false, "List available prebuilt voices and exit")
-	flag.StringVar(&opts.Prompt, "prompt", "", "Send a single text prompt (headless mode, no microphone/speaker)")
+	flag.StringVar(&opts.Prompt, "prompt", "", "Send a single text prompt (headless mode unless --play is set)")
+	flag.BoolVar(&opts.PlayPrompt, "play", false, "Play the received audio through speakers when using --prompt")
+	flag.StringVar(&opts.SaveWAV, "save-wav", "", "Save received 24kHz PCM audio to a WAV file when using --prompt")
+	flag.BoolVar(&opts.MuteWhileSpeaking, "mute-while-speaking", false, "Pause microphone capture while the model is speaking (helps on speakers without headphones)")
+	flag.BoolVar(&opts.Debug, "debug", false, "Log audio device rates, interruptions, and buffer underruns")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
