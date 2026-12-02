@@ -15,7 +15,6 @@
 package main
 
 import (
-	"context"
 	"net/http/httptest"
 	"os"
 	"strings"
@@ -27,19 +26,46 @@ import (
 )
 
 func TestBuildLiveConfig(t *testing.T) {
-	cfg := buildLiveConfig(sessionOptions{
-		Model:         defaultModel,
-		Voice:         "Fola",
-		ThinkingLevel: "LOW",
-	})
-	if cfg.SpeechConfig.VoiceConfig.PrebuiltVoiceConfig.VoiceName != "Fola" {
-		t.Fatalf("VoiceName = %q, want Fola", cfg.SpeechConfig.VoiceConfig.PrebuiltVoiceConfig.VoiceName)
+	tests := []struct {
+		name              string
+		opts              sessionOptions
+		wantVoice         string
+		wantThinkingLevel genai.ThinkingLevel
+	}{
+		{
+			name:              "defaults_voice_and_omits_minimal_thinking",
+			opts:              sessionOptions{Model: defaultModel, ThinkingLevel: "MINIMAL"},
+			wantVoice:         defaultVoice,
+			wantThinkingLevel: "",
+		},
+		{
+			name:              "explicit_voice_and_low_thinking",
+			opts:              sessionOptions{Model: defaultModel, Voice: "Puck", ThinkingLevel: "low"},
+			wantVoice:         "Puck",
+			wantThinkingLevel: genai.ThinkingLevel("LOW"),
+		},
 	}
-	if cfg.ThinkingConfig == nil || cfg.ThinkingConfig.ThinkingLevel != genai.ThinkingLevel("LOW") {
-		t.Fatalf("ThinkingConfig = %+v, want LOW", cfg.ThinkingConfig)
-	}
-	if cfg.RealtimeInputConfig.TurnCoverage != genai.TurnCoverageTurnIncludesAudioActivityAndAllVideo {
-		t.Errorf("TurnCoverage = %q, want TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO", cfg.RealtimeInputConfig.TurnCoverage)
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := buildLiveConfig(tc.opts)
+			gotVoice := cfg.SpeechConfig.VoiceConfig.PrebuiltVoiceConfig.VoiceName
+			if gotVoice != tc.wantVoice {
+				t.Errorf("buildLiveConfig(%+v).VoiceName = %q, want %q", tc.opts, gotVoice, tc.wantVoice)
+			}
+			var gotThinking genai.ThinkingLevel
+			if cfg.ThinkingConfig != nil {
+				gotThinking = cfg.ThinkingConfig.ThinkingLevel
+			}
+			if gotThinking != tc.wantThinkingLevel {
+				t.Errorf("buildLiveConfig(%+v).ThinkingLevel = %q, want %q", tc.opts, gotThinking, tc.wantThinkingLevel)
+			}
+			wantCov := genai.TurnCoverageTurnIncludesAudioActivityAndAllVideo
+			if cfg.RealtimeInputConfig.TurnCoverage != wantCov {
+				t.Errorf("buildLiveConfig(%+v).TurnCoverage = %q, want %q",
+					tc.opts, cfg.RealtimeInputConfig.TurnCoverage, wantCov)
+			}
+		})
 	}
 }
 
@@ -51,13 +77,13 @@ func TestLiveWebSocketSmoke(t *testing.T) {
 	if apiKey == "" {
 		t.Fatal("GEMINI_API_KEY is required")
 	}
-	client, err := genai.NewClient(context.Background(), &genai.ClientConfig{
+	client, err := genai.NewClient(t.Context(), &genai.ClientConfig{
 		APIKey:      apiKey,
 		Backend:     genai.BackendGeminiAPI,
 		HTTPOptions: genai.HTTPOptions{APIVersion: "v1beta"},
 	})
 	if err != nil {
-		t.Fatalf("genai.NewClient: %v", err)
+		t.Fatalf("genai.NewClient(BackendGeminiAPI) failed: %v", err)
 	}
 
 	srv := httptest.NewServer(newServerMux(client, sessionOptions{
@@ -69,12 +95,12 @@ func TestLiveWebSocketSmoke(t *testing.T) {
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws"
 	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
 	if err != nil {
-		t.Fatalf("dial %s: %v", wsURL, err)
+		t.Fatalf("websocket.Dial(%q) failed: %v", wsURL, err)
 	}
 	defer func() { _ = conn.Close() }()
 
 	if err := conn.WriteMessage(websocket.TextMessage, []byte("Say hello in two words.")); err != nil {
-		t.Fatalf("write prompt: %v", err)
+		t.Fatalf("conn.WriteMessage(prompt) failed: %v", err)
 	}
 
 	_ = conn.SetReadDeadline(time.Now().Add(20 * time.Second))
@@ -82,7 +108,7 @@ func TestLiveWebSocketSmoke(t *testing.T) {
 	for {
 		msgType, data, err := conn.ReadMessage()
 		if err != nil {
-			t.Fatalf("read (audioBytes=%d): %v", audioBytes, err)
+			t.Fatalf("conn.ReadMessage() after %d audio bytes failed: %v", audioBytes, err)
 		}
 		if msgType == websocket.BinaryMessage {
 			audioBytes += len(data)
@@ -91,6 +117,6 @@ func TestLiveWebSocketSmoke(t *testing.T) {
 		}
 	}
 	if audioBytes == 0 {
-		t.Fatal("expected non-zero PCM audio bytes")
+		t.Fatal("TestLiveWebSocketSmoke() received 0 PCM audio bytes, want > 0")
 	}
 }

@@ -130,7 +130,7 @@ func runLiveBridge(ctx context.Context, client *genai.Client, ws *safeWS, opts s
 
 	session, err := client.Live.Connect(ctx, opts.Model, buildLiveConfig(opts))
 	if err != nil {
-		return fmt.Errorf("connect live (%s): %w", opts.Model, err)
+		return fmt.Errorf("connecting to live model %q: %w", opts.Model, err)
 	}
 
 	var closeOnce sync.Once
@@ -281,6 +281,6 @@ func executeTool(name string, _ map[string]any) any {
 	case "get_current_time":
 		return time.Now().UTC().Format(time.RFC3339)
 	default:
-		return fmt.Sprintf("unknown tool: %s", name)
+		return fmt.Sprintf("unknown tool %q", name)
 	}
 }
