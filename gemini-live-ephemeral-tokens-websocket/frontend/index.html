@@ -1053,7 +1053,7 @@
           <div class="accordion-body">
             <div class="form-group">
               <label for="model">Model ID</label>
-              <input type="text" id="model" value="gemini-3.8-live" placeholder="gemini-3.8-live" />
+              <input type="text" id="model" value="gemini-4-live" placeholder="gemini-4-live" />
             </div>
             <div class="btn-group">
               <button id="connectBtn" class="btn btn-primary">
@@ -1084,25 +1084,26 @@
             <div class="form-group">
               <label for="voiceSelect">Voice</label>
               <select id="voiceSelect">
-                <option value="Puck">Puck (Default)</option>
+                <option value="Fola" selected>Fola (Default)</option>
+                <option value="Puck">Puck</option>
                 <option value="Charon">Charon</option>
                 <option value="Kore">Kore</option>
                 <option value="Fenrir">Fenrir</option>
                 <option value="Aoede">Aoede</option>
               </select>
             </div>
-            <div class="form-check">
-              <input type="checkbox" id="enableThinking" />
-              <label for="enableThinking">Thinking <span class="help-text">(Not supported on gemini-3.8-live)</span></label>
-            </div>
-            <div class="form-group" id="thinkingLevelGroup" style="display: none; margin-top: 4px;">
-              <label for="thinkingLevelSelect">Thinking Level</label>
+            <div class="form-group" id="thinkingLevelGroup">
+              <label for="thinkingLevelSelect">Thinking Level <span class="help-text">(LOW/MEDIUM/HIGH enables background reasoning)</span></label>
               <select id="thinkingLevelSelect">
-                <option value="minimal" selected>Minimal (Default)</option>
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
+                <option value="MINIMAL" selected>Default / MINIMAL (Fast)</option>
+                <option value="LOW">LOW</option>
+                <option value="MEDIUM">MEDIUM</option>
+                <option value="HIGH">HIGH</option>
               </select>
+            </div>
+            <div class="form-check">
+              <input type="checkbox" id="enableProactiveVideo" />
+              <label for="enableProactiveVideo">Proactive Video <span class="help-text">(Respond proactively to camera/screen frames)</span></label>
             </div>
             <div class="form-group">
               <div class="label-row">

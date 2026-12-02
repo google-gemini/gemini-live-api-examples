@@ -69,9 +69,9 @@ function handleJsonMessage(msg) {
       if (msg.status === "IN_PROGRESS") {
         interactionStatusDiv.textContent = "Processing...";
         interactionStatusDiv.className = "interaction-status in-progress";
-      } else if (msg.status === "REQUIRES_ACTION") {
+      } else if (msg.status === "IDLE") {
         interactionStatusDiv.textContent = "Ready";
-        interactionStatusDiv.className = "interaction-status requires-action";
+        interactionStatusDiv.className = "interaction-status idle";
         currentGeminiMessageDiv = null;
         currentUserMessageDiv = null;
       }

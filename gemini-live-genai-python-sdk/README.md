@@ -26,11 +26,11 @@ Open your browser and navigate to:
 
 ## Features
 
-- **Google Gen AI SDK**: Uses the official Python SDK (`google-genai`) for simplified API interaction.
+- **Google Gen AI SDK**: Uses the official Python SDK (`google-genai >= 3.2.0`) configured with `http_options={"api_version": "v1beta"}` for the Live API.
 - **FastAPI Backend**: Robust, async-ready web server handling WebSocket connections.
-- **Real-time Streaming**: Bi-directional audio and video streaming.
-- **Tool Use**: Demonstrates how to register and handle server-side tools.
-- **Async Reasoning & Interaction Status**: Manages `interaction_status` (`IN_PROGRESS`, `REQUIRES_ACTION`) for models with asynchronous reasoning (e.g., clever-chatter).
+- **Real-time Streaming**: Bi-directional audio and video streaming with `gemini-4-live`.
+- **Tool Use**: Demonstrates how to register and handle server-side tools (`NON_BLOCKING` by default on `gemini-4-live`).
+- **Async Reasoning & Interaction Status**: Tracks `server_content.interaction_status` (`IN_PROGRESS`, `IDLE`) when `gemini-4-live` runs with background reasoning (`thinking_level` set to `LOW`, `MEDIUM`, or `HIGH`).
 - **Vanilla JS Frontend**: Lightweight frontend with no build steps or framework dependencies.
 
 ## Project Structure
@@ -88,12 +88,18 @@ async with self.client.aio.live.connect(model=self.model, config=config) as sess
 
 The frontend communicates with the FastAPI backend via WebSockets, sending base64-encoded media chunks and receiving audio responses.
 
-## Interaction Status & State Management (EAP)
+## Interaction Status & Gemini 4 Live Capabilities
 
-When working with models that use background/asynchronous reasoning (such as `clever-chatter`), `turn_complete: true` is no longer a reliable indicator that the model has finished its turn.
+`gemini-4-live` unifies fast dialogue and deeper background reasoning on a single endpoint via `thinking_config=types.ThinkingConfig(thinking_level=...)`:
 
-Instead, monitor `server_content.interaction_status`:
+- **Fast default mode (`MINIMAL` or omitted)**: Lowest Time to First Audio, standard `turn_complete` lifecycle, supports both `NON_BLOCKING` (default) and explicit `BLOCKING` tools with function response scheduling (`SILENT`, `WHEN_IDLE`, `INTERRUPT`).
+- **Background reasoning mode (`LOW`, `MEDIUM`, or `HIGH`)**: Requires `behavior="NON_BLOCKING"` on all function declarations (do not set `scheduling`). Monitor `server_content.interaction_status` instead of relying on `turn_complete` alone:
+  - **`IN_PROGRESS`**: The server is actively processing user input, performing background reasoning, or waiting for asynchronous tool responses.
+  - **`IDLE`**: The server has completed all background reasoning and tool calls. The session is ready for user input.
 
-- **`IN_PROGRESS`**: The server is actively processing user input or performing background reasoning. Further model output (audio frames, transcriptions, or tool calls) may follow.
-- **`REQUIRES_ACTION`**: The server has completed processing and reasoning. The session is idle and awaiting user input.
+### Voices, Proactive Video, and Mid-Session Updates
+
+- **Voices**: `gemini-4-live` supports the extended voice library (2,000+ preset voices; list with `client.voices.list(type_=["prebuilt"])`) via `speech_config.voice_config.prebuilt_voice_config.voice_name`, plus custom **Voice replication** (`voice_...` / `voicekey_...` in `speech_config.voice_config.voice`) for Paid Tier 3 projects, and optional `speech_config.language_code`. Designed voices are not supported on `gemini-4-live`.
+- **Proactive Audio & Video**: Proactive audio is permanently enabled on `gemini-4-live` and cannot be disabled. To respond proactively to camera/screen frames, set `proactivity=types.ProactivityConfig(proactive_video=True)` and keep `realtime_input_config.turn_coverage` at its default (`TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO`) or `TURN_INCLUDES_ALL_INPUT`.
+- **Mid-Session Context Updates**: Update instructions or tools on a live session without reconnecting using `await session.send_context_update(system_instruction=..., tools=...)` (note: invalidates the session prefix cache).
 

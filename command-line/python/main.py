@@ -2,7 +2,7 @@ import asyncio
 from google import genai
 import pyaudio
 
-client = genai.Client()
+client = genai.Client(http_options={"api_version": "v1beta"})
 
 # --- pyaudio config ---
 FORMAT = pyaudio.paInt16
@@ -14,7 +14,7 @@ CHUNK_SIZE = 1024
 pya = pyaudio.PyAudio()
 
 # --- Live API config ---
-MODEL = "gemini-3.8-live"
+MODEL = "gemini-4-live"
 CONFIG = {
     "response_modalities": ["AUDIO"],
     "system_instruction": "You are a helpful and friendly AI assistant.",

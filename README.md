@@ -26,6 +26,14 @@ variety of industries, including:
 *   **Education:** AI mentors and learner companions that provide personalized
     instruction and feedback.
 
+## Models
+
+*   **`gemini-4-live`** (Gemini 4 Live): Unified real-time voice and video model supporting both fast low-latency dialogue (default / `MINIMAL` `thinking_level`) and deeper background reasoning (`LOW`, `MEDIUM`, or `HIGH` `thinking_level` with `server_content.interaction_status` `IN_PROGRESS` / `IDLE`). Supports the extended voice library (2,000+ preset voices, filtered via `type=["prebuilt"]`) plus custom Voice replication (`voice_...` / `voicekey_...`) for Paid Tier 3 projects. Designed voices are not supported on `gemini-4-live`.
+*   **`gemini-4-live-translate`** (Gemini 4 Live Translate): Real-time speech-to-speech streaming translation. Uses instant voice replication by default (omitting `speech_config`), with optional selection from the 2,000+ preset voice library (`type=["prebuilt"]`). Custom voices created via the Voices API are not supported on `gemini-4-live-translate`.
+
+> [!IMPORTANT]
+> Requires `google-genai >= 3.2.0` (Python) or `@google/genai >= 3.2.0` (JS/TS) configured with `v1beta` (`http_options={"api_version": "v1beta"}` / `httpOptions: { apiVersion: "v1beta" }`), since SDK `3.0.0+` defaults to `v1`.
+
 ## Key features
 
 Live API offers a comprehensive set of features for building
@@ -33,15 +41,18 @@ robust voice and video agents:
 
 *   [**Multilingual support**](https://ai.google.dev/gemini-api/docs/live-guide#supported-languages):
     Converse in 70 supported languages.
+*   [**Unified thinking**](https://ai.google.dev/gemini-api/docs/live-guide):
+    Route `gemini-4-live` between fast default dialogue (`MINIMAL` or omitted) and background reasoning (`LOW`, `MEDIUM`, `HIGH`) on a single endpoint.
 *   [**Barge-in**](https://ai.google.dev/gemini-api/docs/live-guide#interruptions):
     Users can interrupt the model at any time for responsive interactions.
 *   [**Tool use**](https://ai.google.dev/gemini-api/docs/live-tools):
-    Integrates tools like function calling and Google Search for dynamic
-    interactions.
+    Integrates asynchronous (`NON_BLOCKING`, default) and `BLOCKING` (default/`MINIMAL` mode only) function calling, plus Google Search grounding.
 *   [**Audio transcriptions**](https://ai.google.dev/gemini-api/docs/live-guide#audio-transcription):
     Provides text transcripts of both user input and model output.
-*   [**Proactive audio**](https://ai.google.dev/gemini-api/docs/live-guide#proactive-audio):
-    Lets you control when the model responds and in what contexts.
+*   [**Proactive audio & video**](https://ai.google.dev/gemini-api/docs/live-guide#proactive-audio):
+    Proactive audio is always enabled on `gemini-4-live`, and optional Proactive Video (`proactiveVideo: true`) lets the model respond proactively to camera or screen frames.
+*   **Mid-session context updates**:
+    Update `system_instruction` or `tools` mid-session without reconnecting via `send_context_update` / `sendContextUpdate` / `BidiGenerateContentContextUpdate` (note: invalidates the session prefix cache).
 
 ## Technical specifications
 
@@ -57,10 +68,10 @@ Live API:
 ## Examples
 
 *   **[Gen AI SDK Python example](./gemini-live-genai-python-sdk/README.md)**: Recommended for ease of use. Connect to the Gemini Live API using the Gen AI SDK to build a real-time multimodal application with a Python backend.
-*   **[Epheremal tokens and raw WebSocket example](./gemini-live-ephemeral-tokens-websocket/README.md)**: RAW protocol control. Connect to the Gemini Live API using WebSockets to build a real-time multimodal application with a JavaScript frontend and a Python backend.
+*   **[Ephemeral tokens and raw WebSocket example](./gemini-live-ephemeral-tokens-websocket/README.md)**: RAW protocol control. Connect to the Gemini Live API using WebSockets to build a real-time multimodal application with a JavaScript frontend and a Python backend.
 *   **[Command-line Python example](./command-line/python/README.md)**: A minimal command-line app that streams microphone audio to the Gemini Live API and plays back the response in real time using Python.
 *   **[Command-line Node.js example](./command-line/node/README.md)**: A minimal command-line app that streams microphone audio to the Gemini Live API and plays back the response in real time using Node.js.
-*   **[Command-line Translation Python example](./command-line/python/README.md#real-time-audio-stream-translation)**: A command-line tool that streams a remote audio URL into the Gemini Live Translate model, plays back the translated audio, and prints transcripts with language codes in real time.
+*   **[Command-line Translation Python example](./command-line/python/README.md#real-time-audio-stream-translation)**: A command-line tool that streams a remote audio URL into Gemini 4 Live Translate (`gemini-4-live-translate`), plays back the translated audio, and prints transcripts with language codes in real time.
 *   **[Broadcast Translation Web App (LiveKit)](https://github.com/google-gemini/gemini-live-translate-livekit)**: A production-ready multilingual broadcast app built with Next.js, LiveKit, and the Gemini Live API that translates speaker audio to multiple target languages concurrently with low latency. *(Note: This project has moved to a standalone repository)*
 
 > [!TIP]

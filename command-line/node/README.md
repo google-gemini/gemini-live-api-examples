@@ -1,6 +1,6 @@
 # Gemini Live API – Command Line (Node.js)
 
-A minimal command-line app that streams microphone audio to the Gemini Live API and plays back the response in real time. This example is intended for local testing only, not for production use cases.
+A minimal command-line app that streams microphone audio to **Gemini 4 Live** (`gemini-4-live`) and plays back the response in real time. This example is intended for local testing only, not for production use cases.
 
 > **Note:** Use headphones. This script uses the system default audio input and output, which often won't include echo cancellation. To prevent the model from interrupting itself, use headphones.
 
@@ -15,8 +15,10 @@ A minimal command-line app that streams microphone audio to the Gemini Live API 
 Install helpers for audio streaming. Additional system-level dependencies might be required (`sox` for Mac/Windows or ALSA for Linux). Refer to the [speaker](https://www.npmjs.com/package/speaker) and [mic](https://www.npmjs.com/package/mic) docs for detailed installation steps.
 
 ```bash
-npm install @google/genai mic speaker
+npm install
 ```
+
+> **Note:** Requires `@google/genai >= 3.2.0` initialized with `httpOptions: { apiVersion: 'v1beta' }` for the Live API.
 
 ## Run
 

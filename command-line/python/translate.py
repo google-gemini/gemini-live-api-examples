@@ -169,26 +169,65 @@ async def play_original_audio(original_playback_queue: asyncio.Queue):
             pass
         pya.terminate()
 
-async def run(url: str, target_lang: str, original_volume: float = 0.08):
-    # Initialize Google GenAI Client
-    client = genai.Client()
-    
-    # Configure live connection with translation settings
-    config = types.LiveConnectConfig(
-        response_modalities=[types.Modality.AUDIO],
-        translation_config=types.TranslationConfig(
-            echo_target_language=True,
+def list_prebuilt_voices(client: genai.Client, language_code: str | None = None):
+    """Lists preset voices from the extended voice library (filtered to prebuilt)."""
+    kwargs = {"type_": ["prebuilt"], "page_size": 50}
+    if language_code:
+        kwargs["language_code"] = [language_code]
+    response = client.voices.list(**kwargs)
+    voices = response.voices or []
+    print(f"Found {len(voices)} preset voice(s) (showing up to 50):")
+    for v in voices:
+        details = ", ".join(filter(None, [v.language_code, v.gender, v.accent]))
+        suffix = f" ({details})" if details else ""
+        print(f"  - {v.id or v.display_name}{suffix}")
+
+
+async def run(
+    url: str,
+    target_lang: str,
+    original_volume: float = 0.08,
+    system_instruction: str | None = None,
+    voice: str | None = None,
+    echo_target_language: bool = True,
+):
+    # Initialize Google GenAI Client (v1beta required for Live API and Voices API)
+    client = genai.Client(http_options={"api_version": "v1beta"})
+
+    # Configure live connection with translation settings.
+    # By default, speech_config is omitted to use instant voice replication
+    # (mirroring each speaker's tone, pacing, and pitch).
+    # Pass --voice to optionally select a preset voice from the extended library
+    # (custom Voices API voices are not supported on gemini-4-live-translate).
+    config_kwargs = {
+        "response_modalities": [types.Modality.AUDIO],
+        "translation_config": types.TranslationConfig(
+            echo_target_language=echo_target_language,
             target_language_code=target_lang,
         ),
-        input_audio_transcription=types.AudioTranscriptionConfig(),
-        output_audio_transcription=types.AudioTranscriptionConfig(),
-    )
+        "input_audio_transcription": types.AudioTranscriptionConfig(),
+        "output_audio_transcription": types.AudioTranscriptionConfig(),
+    }
+    if system_instruction:
+        config_kwargs["system_instruction"] = types.Content(
+            parts=[types.Part(text=system_instruction)]
+        )
+    if voice:
+        config_kwargs["speech_config"] = types.SpeechConfig(
+            voice_config=types.VoiceConfig(
+                prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                    voice_name=voice
+                )
+            )
+        )
+
+    config = types.LiveConnectConfig(**config_kwargs)
 
     audio_queue_input = asyncio.Queue(maxsize=10)
     audio_queue_output = asyncio.Queue()
     original_playback_queue = asyncio.Queue()
 
-    model = "gemini-3.5-live-translate-preview"
+    model = "gemini-4-live-translate"
     print(f"[Info] Connecting to Gemini Live ({model})...")
     
     try:
@@ -227,9 +266,27 @@ if __name__ == "__main__":
     parser.add_argument("--url", default="https://storage.googleapis.com/generativeai-downloads/gemini-cookbook/audio/gemini-live-translate-sample.wav", help="Audio URL to stream (default: https://storage.googleapis.com/generativeai-downloads/gemini-cookbook/audio/gemini-live-translate-sample.wav)")
     parser.add_argument("--target", default="es", help="Target translation language code (default: es)")
     parser.add_argument("--original-volume", type=float, default=0.08, help="Volume of original background audio (0.0 to 1.0, default: 0.08)")
+    parser.add_argument("--system-instruction", default=None, help="Optional setup-time system instruction for glossaries or formality")
+    parser.add_argument("--voice", default=None, help="Optional preset voice name from the extended voice library (omit for default instant voice replication)")
+    parser.add_argument("--no-echo-target-language", action="store_true", help="Do not echo input speech that is already in the target language")
+    parser.add_argument("--list-voices", action="store_true", help="List available prebuilt preset voices and exit")
     args = parser.parse_args()
 
+    if args.list_voices:
+        client = genai.Client(http_options={"api_version": "v1beta"})
+        list_prebuilt_voices(client)
+        raise SystemExit(0)
+
     try:
-        asyncio.run(run(args.url, args.target, args.original_volume))
+        asyncio.run(
+            run(
+                args.url,
+                args.target,
+                args.original_volume,
+                system_instruction=args.system_instruction,
+                voice=args.voice,
+                echo_target_language=not args.no_echo_target_language,
+            )
+        )
     except KeyboardInterrupt:
         print("\n[Info] Interrupted by user. Exiting...")
