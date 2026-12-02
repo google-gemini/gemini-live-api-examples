@@ -16,7 +16,6 @@ package main
 
 import (
 	"context"
-	"log"
 	"log/slog"
 	"net/http"
 	"os"
@@ -61,7 +60,8 @@ func main() {
 		apiKey = strings.TrimSpace(os.Getenv("GOOGLE_API_KEY"))
 	}
 	if apiKey == "" {
-		log.Fatal("GEMINI_API_KEY environment variable is required")
+		slog.Error("GEMINI_API_KEY environment variable is required")
+		os.Exit(1)
 	}
 
 	client, err := genai.NewClient(context.Background(), &genai.ClientConfig{
@@ -70,7 +70,8 @@ func main() {
 		HTTPOptions: genai.HTTPOptions{APIVersion: "v1beta"},
 	})
 	if err != nil {
-		log.Fatalf("create genai client: %v", err)
+		slog.Error("creating genai client failed", "err", err)
+		os.Exit(1)
 	}
 
 	model := strings.TrimSpace(os.Getenv("MODEL"))
@@ -101,5 +102,8 @@ func main() {
 	}
 
 	slog.Info("starting Gemini Live Go server", "addr", srv.Addr, "model", opts.Model, "voice", opts.Voice)
-	log.Fatal(srv.ListenAndServe())
+	if err := srv.ListenAndServe(); err != nil {
+		slog.Error("server exited", "err", err)
+		os.Exit(1)
+	}
 }
