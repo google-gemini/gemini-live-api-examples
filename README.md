@@ -92,6 +92,7 @@ Live API:
 *   **[Ephemeral tokens & raw WebSocket example](./gemini-live-ephemeral-tokens-websocket/README.md)**: Legacy raw `BidiGenerateContentConstrained` WebSocket protocol example with a vanilla JavaScript frontend and a Python token server.
 *   **[Command-line Python example](./command-line/python/README.md)**: Minimal command-line app that streams microphone audio to `BidiGenerateContent` using Python.
 *   **[Command-line Node.js example](./command-line/node/README.md)**: Minimal command-line app that streams microphone audio to `BidiGenerateContent` using Node.js (`@google/genai >= 3.7.0`).
+*   **[Command-line Go example](./command-line/go/README.md)**: Minimal command-line app that streams microphone audio to `BidiGenerateContent` (`gemini-4-live`) using Go (`google.golang.org/genai`).
 *   **[Command-line Translation Python example](./command-line/python/README.md#real-time-audio-stream-translation)**: Command-line tool that streams a remote audio URL into Gemini 4 Live Translate (`gemini-4-live-translate`).
 *   **[Broadcast Translation Web App (LiveKit)](https://github.com/google-gemini/gemini-live-translate-livekit)**: Production-ready multilingual broadcast app built with Next.js, LiveKit, and the Gemini Live API. *(Standalone repository)*
 
