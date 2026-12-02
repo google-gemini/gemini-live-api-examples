@@ -388,7 +388,7 @@ func runInteractiveAudio(ctx context.Context, client *genai.Client, opts cliOpti
 		audioCtx.Free()
 	}()
 
-	micCh := make(chan []byte, 16)
+	micCh := make(chan []byte, 4)
 	playback := newPCMRing(playbackPrebufferBytes)
 	var modelSpeaking atomic.Bool
 
