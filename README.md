@@ -68,6 +68,7 @@ Live API:
 ## Examples
 
 *   **[Gen AI SDK Python example](./gemini-live-genai-python-sdk/README.md)**: Recommended for ease of use. Connect to the Gemini Live API using the Gen AI SDK to build a real-time multimodal application with a Python backend.
+*   **[Gen AI SDK Go example](./gemini-live-genai-go-sdk/README.md)**: Connect to Gemini 4 Live (`gemini-4-live`) using the official Go Gen AI SDK (`google.golang.org/genai`) and `net/http` + WebSockets with a zero-build Vanilla JS frontend.
 *   **[Ephemeral tokens and raw WebSocket example](./gemini-live-ephemeral-tokens-websocket/README.md)**: RAW protocol control. Connect to the Gemini Live API using WebSockets to build a real-time multimodal application with a JavaScript frontend and a Python backend.
 *   **[Command-line Python example](./command-line/python/README.md)**: A minimal command-line app that streams microphone audio to the Gemini Live API and plays back the response in real time using Python.
 *   **[Command-line Node.js example](./command-line/node/README.md)**: A minimal command-line app that streams microphone audio to the Gemini Live API and plays back the response in real time using Node.js.
