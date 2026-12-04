@@ -313,9 +313,14 @@ func runOneShotPrompt(ctx context.Context, client *genai.Client, opts cliOptions
 	}
 	defer func() { _ = session.Close() }()
 
+	done := make(chan struct{})
+	defer close(done)
 	go func() {
-		<-ctx.Done()
-		_ = session.Close()
+		select {
+		case <-ctx.Done():
+			_ = session.Close()
+		case <-done:
+		}
 	}()
 
 	if err := session.SendRealtimeInput(genai.LiveSendRealtimeInputParameters{
@@ -374,9 +379,14 @@ func runInteractiveAudio(ctx context.Context, client *genai.Client, opts cliOpti
 	}
 	defer func() { _ = session.Close() }()
 
+	done := make(chan struct{})
+	defer close(done)
 	go func() {
-		<-ctx.Done()
-		_ = session.Close()
+		select {
+		case <-ctx.Done():
+			_ = session.Close()
+		case <-done:
+		}
 	}()
 
 	audioCtx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
@@ -415,7 +425,8 @@ func runInteractiveAudio(ctx context.Context, client *genai.Client, opts cliOpti
 			for len(micAccum) >= micBatchBytes {
 				chunk := make([]byte, micBatchBytes)
 				copy(chunk, micAccum[:micBatchBytes])
-				micAccum = micAccum[micBatchBytes:]
+				copy(micAccum, micAccum[micBatchBytes:])
+				micAccum = micAccum[:len(micAccum)-micBatchBytes]
 				select {
 				case micCh <- chunk:
 				default:
@@ -466,6 +477,8 @@ func runInteractiveAudio(ctx context.Context, client *genai.Client, opts cliOpti
 		for {
 			select {
 			case <-ctx.Done():
+				return
+			case <-done:
 				return
 			case chunk := <-micCh:
 				if err := session.SendRealtimeInput(genai.LiveSendRealtimeInputParameters{
