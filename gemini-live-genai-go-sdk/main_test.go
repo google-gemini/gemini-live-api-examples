@@ -69,6 +69,76 @@ func TestBuildLiveConfig(t *testing.T) {
 	}
 }
 
+func TestParseClientTextFrame(t *testing.T) {
+	tests := []struct {
+		name      string
+		raw       string
+		wantOK    bool
+		wantErr   bool
+		wantText  string
+		wantMIME  string
+		wantBytes int
+	}{
+		{
+			name:     "json_text_wrapper",
+			raw:      `{"text":"Hello Gemini"}`,
+			wantOK:   true,
+			wantText: "Hello Gemini",
+		},
+		{
+			name:      "json_image_frame_default_mime",
+			raw:       `{"type":"image","data":"AQID"}`,
+			wantOK:    true,
+			wantMIME:  "image/jpeg",
+			wantBytes: 3,
+		},
+		{
+			name:      "json_image_frame_explicit_mime",
+			raw:       `{"type":"image","mime_type":"image/png","data":"AQID"}`,
+			wantOK:    true,
+			wantMIME:  "image/png",
+			wantBytes: 3,
+		},
+		{
+			name:    "json_image_invalid_base64",
+			raw:     `{"type":"image","data":"!!!"}`,
+			wantErr: true,
+		},
+		{
+			name:   "json_empty_object_ignored",
+			raw:    `{}`,
+			wantOK: false,
+		},
+		{
+			name:     "plain_text_fallback",
+			raw:      "Say hello in two words.",
+			wantOK:   true,
+			wantText: "Say hello in two words.",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			params, ok, err := parseClientTextFrame([]byte(tc.raw))
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("parseClientTextFrame(%q) err = %v, wantErr = %v", tc.raw, err, tc.wantErr)
+			}
+			if ok != tc.wantOK {
+				t.Fatalf("parseClientTextFrame(%q) ok = %v, want %v", tc.raw, ok, tc.wantOK)
+			}
+			if params.Text != tc.wantText {
+				t.Errorf("parseClientTextFrame(%q).Text = %q, want %q", tc.raw, params.Text, tc.wantText)
+			}
+			if tc.wantMIME != "" {
+				if params.Video == nil || params.Video.MIMEType != tc.wantMIME || len(params.Video.Data) != tc.wantBytes {
+					t.Errorf("parseClientTextFrame(%q).Video = %+v, want mime=%q len=%d",
+						tc.raw, params.Video, tc.wantMIME, tc.wantBytes)
+				}
+			}
+		})
+	}
+}
+
 func TestLiveWebSocketSmoke(t *testing.T) {
 	if os.Getenv("GEMINI_LIVE_SMOKE") != "1" {
 		t.Skip("set GEMINI_LIVE_SMOKE=1 to run end-to-end WebSocket smoke test against gemini-4-live")

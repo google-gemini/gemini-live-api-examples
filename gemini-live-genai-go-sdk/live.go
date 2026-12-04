@@ -115,9 +115,35 @@ func (s *safeWS) Close() error {
 	return s.conn.Close()
 }
 
-type clientImagePayload struct {
-	Type string `json:"type"`
-	Data string `json:"data"`
+type clientPayload struct {
+	Type     string `json:"type"`
+	MIMEType string `json:"mime_type"`
+	Data     string `json:"data"`
+	Text     string `json:"text"`
+}
+
+func parseClientTextFrame(data []byte) (genai.LiveSendRealtimeInputParameters, bool, error) {
+	var payload clientPayload
+	if err := json.Unmarshal(data, &payload); err == nil {
+		if payload.Type == "image" && payload.Data != "" {
+			raw, decErr := base64.StdEncoding.DecodeString(payload.Data)
+			if decErr != nil {
+				return genai.LiveSendRealtimeInputParameters{}, false, fmt.Errorf("decoding image frame: %w", decErr)
+			}
+			mimeType := payload.MIMEType
+			if mimeType == "" {
+				mimeType = "image/jpeg"
+			}
+			return genai.LiveSendRealtimeInputParameters{
+				Video: &genai.Blob{MIMEType: mimeType, Data: raw},
+			}, true, nil
+		}
+		if payload.Text != "" {
+			return genai.LiveSendRealtimeInputParameters{Text: payload.Text}, true, nil
+		}
+		return genai.LiveSendRealtimeInputParameters{}, false, nil
+	}
+	return genai.LiveSendRealtimeInputParameters{Text: string(data)}, true, nil
 }
 
 func runLiveBridge(ctx context.Context, client *genai.Client, ws *safeWS, opts sessionOptions) error {
@@ -142,9 +168,15 @@ func runLiveBridge(ctx context.Context, client *genai.Client, ws *safeWS, opts s
 	}
 	defer shutdown()
 
+	done := make(chan struct{})
+	defer close(done)
+
 	go func() {
-		<-ctx.Done()
-		shutdown()
+		select {
+		case <-ctx.Done():
+			shutdown()
+		case <-done:
+		}
 	}()
 
 	var sendMu sync.Mutex
@@ -169,25 +201,17 @@ func runLiveBridge(ctx context.Context, client *genai.Client, ws *safeWS, opts s
 				})
 				sendMu.Unlock()
 			} else if msgType == websocket.TextMessage {
-				var img clientImagePayload
-				if json.Unmarshal(data, &img) == nil && img.Type == "image" && img.Data != "" {
-					raw, decErr := base64.StdEncoding.DecodeString(img.Data)
-					if decErr != nil {
-						slog.Warn("ignoring invalid base64 image frame", "err", decErr)
-						continue
-					}
-					sendMu.Lock()
-					sendErr = session.SendRealtimeInput(genai.LiveSendRealtimeInputParameters{
-						Video: &genai.Blob{MIMEType: "image/jpeg", Data: raw},
-					})
-					sendMu.Unlock()
-				} else {
-					sendMu.Lock()
-					sendErr = session.SendRealtimeInput(genai.LiveSendRealtimeInputParameters{
-						Text: string(data),
-					})
-					sendMu.Unlock()
+				params, ok, parseErr := parseClientTextFrame(data)
+				if parseErr != nil {
+					slog.Warn("ignoring invalid client text frame", "err", parseErr)
+					continue
 				}
+				if !ok {
+					continue
+				}
+				sendMu.Lock()
+				sendErr = session.SendRealtimeInput(params)
+				sendMu.Unlock()
 			}
 			if sendErr != nil {
 				errCh <- fmt.Errorf("send upstream: %w", sendErr)
