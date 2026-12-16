@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en" data-theme="cobalt">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Gemini Live Interactions — WebRTC &amp; Ephemeral Tokens</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <a href="#mainStage" class="skip-link visually-hidden">Skip to live stage</a>
+
+    <div class="app-shell">
+      <aside id="sidebar" class="sidebar" aria-label="Session configuration">
+        <div class="sidebar-header">
+          <div class="brand">
+            <div class="brand-mark" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" />
+              </svg>
+            </div>
+            <div class="brand-copy">
+              <h1 class="brand-title">Gemini Live</h1>
+              <p class="brand-subtitle">Live Interactions · WebRTC</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            id="sidebarCloseBtn"
+            class="icon-btn"
+            aria-label="Close settings sidebar"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="sidebar-scroll">
+          <section class="panel" aria-labelledby="modelPanelHeading">
+            <div class="panel-header">
+              <h2 id="modelPanelHeading">Model &amp; Session</h2>
+              <span id="sidebarBadge" class="badge badge-offline">Offline</span>
+            </div>
+
+            <div class="panel-body">
+              <div class="field">
+                <label for="modelSelect">Model</label>
+                <p id="modelHint" class="field-hint">
+                  Turn-based voice &amp; video with barge-in, discrete text, and per-turn token usage.
+                </p>
+                <select id="modelSelect" aria-describedby="modelHint">
+                  <option value="gemini-live-1" selected>
+                    gemini-live-1 (Gemini Live 1)
+                  </option>
+                  <option value="gemini-live-duplex-1">
+                    gemini-live-duplex-1 (Gemini Live Duplex 1)
+                  </option>
+                  <option value="__custom__">Custom model ID...</option>
+                </select>
+              </div>
+
+              <div id="customModelField" class="field" hidden>
+                <label for="customModelInput">Custom Model ID</label>
+                <input
+                  type="text"
+                  id="customModelInput"
+                  placeholder="e.g. gemini-live-1"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div
+                id="duplexNotice"
+                class="notice-card"
+                role="region"
+                aria-labelledby="duplexNoticeTitle"
+                hidden
+              >
+                <h3 id="duplexNoticeTitle" class="notice-title">
+                  Continuous Audio/Video Capture &amp; Consent Notice
+                </h3>
+                <p class="notice-copy">
+                  <strong>Gemini Live Duplex 1</strong> is not intended for always-on applications. It continuously captures microphone audio and 1 FPS video while connected (which can capture bystanders), so always notify end users and obtain any consent required by law. Requires a paid-tier API key (10 / 25 / 50 concurrent sessions across Paid Tiers 1 / 2 / 3) and is duration-billed (starting at $0.09/min audio, $0.105/min audio+video, plus thinking tokens).
+                </p>
+                <label class="checkbox-row" for="duplexConsentCheckbox">
+                  <input type="checkbox" id="duplexConsentCheckbox" />
+                  <span>I acknowledge the continuous audio/video capture notice and consent to capture during this session.</span>
+                </label>
+              </div>
+
+              <div class="field">
+                <label for="thinkingLevelSelect">Thinking Level</label>
+                <p id="thinkingHint" class="field-hint">
+                  Use minimal for fastest turn-based latency, or low/medium/high for deeper reasoning.
+                </p>
+                <select id="thinkingLevelSelect" aria-describedby="thinkingHint">
+                  <option value="minimal">minimal (Fastest — Live 1 only)</option>
+                  <option value="low" selected>low</option>
+                  <option value="medium">medium</option>
+                  <option value="high">high</option>
+                </select>
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="voiceSelect">Voice</label>
+                  <select id="voiceSelect">
+                    <option value="Fola" selected>Fola (Default)</option>
+                    <option value="Puck">Puck</option>
+                    <option value="Charon">Charon</option>
+                    <option value="Kore">Kore</option>
+                    <option value="Fenrir">Fenrir</option>
+                    <option value="Aoede">Aoede</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="languageSelect">Language</label>
+                  <select id="languageSelect">
+                    <option value="en-US" selected>en-US</option>
+                    <option value="en-GB">en-GB</option>
+                    <option value="es-ES">es-ES</option>
+                    <option value="fr-FR">fr-FR</option>
+                    <option value="de-DE">de-DE</option>
+                    <option value="ja-JP">ja-JP</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="systemInstructionInput">System Instruction</label>
+                <textarea id="systemInstructionInput" rows="3">You are a helpful, concise voice partner. Keep spoken responses natural and direct.</textarea>
+              </div>
+            </div>
+          </section>
+
+          <details class="panel panel-disclosure" open>
+            <summary class="panel-header panel-summary">
+              <span class="panel-summary-title">Tools &amp; Grounding</span>
+              <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </summary>
+            <div class="panel-body">
+              <label class="checkbox-row" for="enableGoogleSearch">
+                <input type="checkbox" id="enableGoogleSearch" checked />
+                <span>
+                  <strong>Google Search</strong>
+                  <span class="checkbox-sub">Server-side web grounding (<code>google_search</code>)</span>
+                </span>
+              </label>
+
+              <label class="checkbox-row" for="enableClientTools">
+                <input type="checkbox" id="enableClientTools" checked />
+                <span>
+                  <strong>Async Client Tools</strong>
+                  <span class="checkbox-sub"><code>get_order_status</code>, <code>set_stage_theme</code>, <code>get_local_time</code></span>
+                </span>
+              </label>
+            </div>
+          </details>
+
+          <details class="panel panel-disclosure" open>
+            <summary class="panel-header panel-summary">
+              <span class="panel-summary-title">Media Devices</span>
+              <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </summary>
+            <div class="panel-body">
+              <div class="field">
+                <label for="micSelect">Microphone (AEC Always On)</label>
+                <select id="micSelect">
+                  <option value="">Default Microphone</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="cameraSelect">Camera</label>
+                <select id="cameraSelect">
+                  <option value="">Default Camera</option>
+                </select>
+              </div>
+
+              <label class="checkbox-row" for="startWithCamera">
+                <input type="checkbox" id="startWithCamera" />
+                <span>
+                  <strong>Attach WebRTC camera at connect</strong>
+                  <span class="checkbox-sub">Streams native RTP video at 1 FPS; mid-call toggles use DataChannel JPEGs.</span>
+                </span>
+              </label>
+
+              <div class="field">
+                <div class="label-inline">
+                  <label for="volumeSlider">Speaker Volume</label>
+                  <span id="volumeValue" class="mono-pill">90%</span>
+                </div>
+                <input type="range" id="volumeSlider" min="0" max="100" value="90" />
+              </div>
+            </div>
+          </details>
+
+          <nav class="docs-links" aria-label="Documentation links">
+            <a href="https://aistudio.google.com/docs/live-api/live-interactions" target="_blank" rel="noreferrer">Live Interactions Docs</a>
+            <a href="https://aistudio.google.com/docs/live-api/duplex" target="_blank" rel="noreferrer">Duplex 1 Guide</a>
+            <a href="https://aistudio.google.com/docs/live-api/duplex#tuning-duplex-behavior" target="_blank" rel="noreferrer">Tuning Duplex</a>
+            <a href="https://aistudio.google.com/docs/live-api/duplex#limitations" target="_blank" rel="noreferrer">Current limitations</a>
+            <a href="https://aistudio.google.com/live" target="_blank" rel="noreferrer">AI Studio Live</a>
+          </nav>
+        </div>
+      </aside>
+
+      <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
+
+      <main id="mainStage" class="stage" tabindex="-1">
+        <header class="topbar">
+          <div class="topbar-inner">
+            <div class="topbar-group">
+              <button
+                type="button"
+                id="sidebarToggleBtn"
+                class="btn btn-secondary"
+                aria-controls="sidebar"
+                aria-expanded="true"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <line x1="3" y1="6" x2="21" y2="6" />
+                  <line x1="3" y1="12" x2="21" y2="12" />
+                  <line x1="3" y1="18" x2="21" y2="18" />
+                </svg>
+                <span>Settings</span>
+              </button>
+
+              <div class="status-pill" role="status" aria-live="polite">
+                <span id="statusDot" class="status-dot" aria-hidden="true"></span>
+                <span id="connectionStatusText">Ready to connect</span>
+              </div>
+            </div>
+
+            <div class="topbar-group controls-group">
+              <button type="button" id="connectBtn" class="btn btn-primary">
+                Connect WebRTC
+              </button>
+              <button type="button" id="disconnectBtn" class="btn btn-danger" hidden>
+                End Session
+              </button>
+
+              <button
+                type="button"
+                id="muteBtn"
+                class="btn btn-pill"
+                aria-pressed="false"
+                disabled
+              >
+                Mute Mic
+              </button>
+              <button
+                type="button"
+                id="cameraBtn"
+                class="btn btn-pill"
+                aria-pressed="false"
+                disabled
+              >
+                Camera On
+              </button>
+              <button
+                type="button"
+                id="screenBtn"
+                class="btn btn-pill"
+                aria-pressed="false"
+                disabled
+              >
+                Share Screen
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <audio id="remoteAudio" autoplay playsinline></audio>
+
+        <div class="stage-body">
+          <div class="stage-container">
+            <div id="errorBanner" class="error-banner" role="alert" hidden>
+              <span id="errorBannerText" class="error-banner-text"></span>
+              <button
+                type="button"
+                id="errorDismissBtn"
+                class="icon-btn error-dismiss-btn"
+                aria-label="Dismiss error"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+
+            <section class="captions-card" aria-labelledby="captionsHeading">
+              <div class="captions-header">
+                <div class="captions-heading-wrap">
+                  <h2 id="captionsHeading">Rolling Captions</h2>
+                  <p class="captions-meta">
+                    3-row live window keyed by <code>transcript_id</code> &amp; <code>source</code> (900 ms split · 13 words/row)
+                  </p>
+                </div>
+                <div class="session-chips">
+                  <span id="activeModelChip" class="chip">gemini-live-1</span>
+                  <span id="interactionStatusChip" class="chip chip-muted">idle</span>
+                </div>
+              </div>
+
+              <div
+                id="captionsWindow"
+                class="captions-window"
+                role="log"
+                aria-live="polite"
+                aria-relevant="additions text"
+              >
+                <div class="captions-empty">
+                  <p class="empty-title">Native WebRTC Live Session</p>
+                  <p class="empty-copy">
+                    Click <strong>Connect WebRTC</strong> to mint an ephemeral token on the server (<code>store: false</code>) and talk directly with Gemini over WebRTC.
+                  </p>
+                </div>
+              </div>
+
+              <div class="telemetry-bar" aria-label="Session telemetry">
+                <div class="telemetry-item">
+                  <span class="telemetry-label">Interaction</span>
+                  <code id="interactionIdValue">—</code>
+                </div>
+                <div class="telemetry-item">
+                  <span class="telemetry-label">Reconnects</span>
+                  <code id="reconnectCountValue">0</code>
+                </div>
+                <div class="telemetry-item telemetry-wide">
+                  <span class="telemetry-label">Usage</span>
+                  <code id="usageSummaryValue">Waiting for session...</code>
+                </div>
+              </div>
+            </section>
+
+            <div id="videoPreviewCard" class="video-preview-card" hidden>
+              <div class="video-preview-header">
+                <span id="videoModeBadge" class="badge badge-online">Camera</span>
+              </div>
+              <video id="localVideoPreview" autoplay playsinline muted></video>
+            </div>
+
+            <section class="activity-card" aria-labelledby="activityHeading">
+              <div class="activity-header">
+                <h2 id="activityHeading">Events &amp; Tool Activity</h2>
+                <button type="button" id="clearActivityBtn" class="btn-link">
+                  Clear
+                </button>
+              </div>
+              <ul id="activityList" class="activity-list" role="list">
+                <li class="activity-item activity-system">
+                  <span class="activity-tag">READY</span>
+                  <span class="activity-text">
+                    Try asking: "Check order ORD-4821", "Switch the stage theme to emerald", or "Search for today's top tech news."
+                  </span>
+                </li>
+              </ul>
+            </section>
+          </div>
+        </div>
+
+        <footer class="composer">
+          <div class="composer-inner">
+            <form id="textForm" class="composer-form">
+              <label for="textInput" class="visually-hidden">
+                Send discrete text message
+              </label>
+              <input
+                type="text"
+                id="textInput"
+                placeholder="Send a discrete text turn (gemini-live-1 only)..."
+                autocomplete="off"
+                disabled
+              />
+              <button type="submit" id="sendTextBtn" class="btn btn-primary" disabled>
+                Send Text
+              </button>
+            </form>
+            <p id="composerNote" class="composer-note">
+              Discrete text turns (<code>session.send(text)</code>) are supported on <code>gemini-live-1</code> and disabled on <code>gemini-live-duplex-1</code>.
+            </p>
+          </div>
+        </footer>
+      </main>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

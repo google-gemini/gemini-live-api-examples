@@ -8,10 +8,17 @@ const ai = new GoogleGenAI({ httpOptions: { apiVersion: 'v1beta' } });
 // More information at: https://ai.google.dev/gemini-api/docs/ephemeral-tokens
 
 // --- Live API config ---
-const model = 'gemini-4-live';
+const model = 'gemini-live-1';
 const config = {
   responseModalities: [Modality.AUDIO],
   systemInstruction: "You are a helpful and friendly AI assistant.",
+  speechConfig: {
+    voiceConfig: {
+      prebuiltVoiceConfig: {
+        voiceName: 'Fola',
+      },
+    },
+  },
   outputAudioTranscription: {},
   inputAudioTranscription: {},
 };

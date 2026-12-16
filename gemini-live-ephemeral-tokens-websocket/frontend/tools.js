@@ -21,7 +21,7 @@ class ShowAlertTool extends FunctionCallDefinition {
         }
       },
       ["message"],
-      "BLOCKING" // Explicit BLOCKING for default/MINIMAL mode (omitting behavior is NON_BLOCKING on gemini-4-live)
+      "BLOCKING" // Explicit BLOCKING for default/MINIMAL mode (omitting behavior is NON_BLOCKING on gemini-live-1)
     );
   }
 

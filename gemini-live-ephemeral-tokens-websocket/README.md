@@ -1,6 +1,11 @@
-# Gemini Live API - Vanilla JS
+# Gemini Live API - Vanilla JS (Legacy `BidiGenerateContent` Raw WebSocket)
 
-WebSocket client for Google's Gemini Live API with audio/video streaming support using **Ephemeral Tokens**. No frameworks, just vanilla JavaScript.
+> [!NOTE]
+> **New Live Interactions API + Native WebRTC Available:** For new browser applications, use the **[Ephemeral Tokens & WebRTC starter](../gemini-live-ephemeral-tokens-webrtc/README.md)** powered by `@google/genai >= 3.7.0` (`InteractionWebRTCTransport`, `gemini-live-1`, and `gemini-live-duplex-1`). See the [Live Interactions API docs](https://aistudio.google.com/docs/live-api/live-interactions) and [Duplex 1 guide](https://aistudio.google.com/docs/live-api/duplex).
+>
+> This folder is kept working for backwards compatibility and raw `BidiGenerateContent` WebSocket migration reference. Note that `BidiGenerateContent` enforces a uniform 120-second client inactivity timeout across all models (including `gemini-live-1`), and `thinkingConfig.thinkingLevel` must be uppercase (`MINIMAL`, `LOW`, `MEDIUM`, `HIGH`).
+
+WebSocket client for Google's legacy `BidiGenerateContent` Gemini Live API with audio/video streaming support using **Ephemeral Tokens**. No frameworks, just vanilla JavaScript.
 
 ## Quick Start
 
@@ -92,12 +97,12 @@ class MyTool extends FunctionCallDefinition {
 
 ## Configuration Options
 
-- **Model**: `gemini-4-live` (default)
-- **Thinking Level**: Unified on `gemini-4-live` via `thinkingConfig.thinkingLevel`:
+- **Model**: `gemini-live-1` (default)
+- **Thinking Level**: Unified on `gemini-live-1` via `thinkingConfig.thinkingLevel`:
   - `Default / MINIMAL` (omitted): Fast low-latency dialogue; supports `NON_BLOCKING` (default) and explicit `BLOCKING` tools with function response scheduling (`SILENT`, `WHEN_IDLE`, `INTERRUPT`).
   - `LOW`, `MEDIUM`, `HIGH`: Deeper background reasoning; all tools are sent as `NON_BLOCKING` without response scheduling, and lifecycle is tracked via `serverContent.interactionStatus` (`IN_PROGRESS` vs `IDLE`).
-- **Voice**: Includes quick presets (`Fola` (default), `Puck`, `Charon`, `Kore`, `Fenrir`, `Aoede`). `gemini-4-live` supports the extended voice library (2,000+ preset voices via `GET /v1beta/voices?type=prebuilt` or `client.voices.list(type_=["prebuilt"])`) plus custom Voice replication (`voice_...` / `voicekey_...` in `speechConfig.voiceConfig.voice`) for Paid Tier 3 projects, and optional `speechConfig.languageCode`. Designed voices are not supported on `gemini-4-live`.
-- **Proactive Audio & Video**: Proactive audio is permanently enabled on `gemini-4-live` and cannot be disabled. Enable **Proactive Video** (`proactivity: { proactiveVideo: true }`) to respond proactively to camera/screen frames (requires default `turnCoverage: "TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO"` or `"TURN_INCLUDES_ALL_INPUT"`).
+- **Voice**: Includes quick presets (`Fola` (default), `Puck`, `Charon`, `Kore`, `Fenrir`, `Aoede`). `gemini-live-1` supports the extended voice library (2,000+ preset voices via `GET /v1beta/voices?type=prebuilt` or `client.voices.list(type_=["prebuilt"])`) plus custom Voice replication (`voice_...` / `voicekey_...` in `speechConfig.voiceConfig.voice`) for Paid Tier 3 projects, and optional `speechConfig.languageCode`. Designed voices are not supported on `gemini-live-1`.
+- **Proactive Audio & Video**: Proactive audio is permanently enabled on `gemini-live-1` and cannot be disabled. Enable **Proactive Video** (`proactivity: { proactiveVideo: true }`) to respond proactively to camera/screen frames (requires default `turnCoverage: "TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO"` or `"TURN_INCLUDES_ALL_INPUT"`).
 - **Mid-session Updates**: Raw WebSocket sessions can update `systemInstruction` or `tools` without reconnecting via `BidiGenerateContentContextUpdate` (note: invalidates the session prefix cache).
 - **Response**: Audio (with optional input/output transcriptions) or text (one response modality per session)
 - **Tools**: Custom functions or Google Search grounding

@@ -1,0 +1,25 @@
+{
+  "name": "gemini-live-ephemeral-tokens-webrtc",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Gemini Live Interactions API starter using ephemeral tokens and native WebRTC transport via @google/genai",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "start": "npx tsx server.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@google/genai": "^3.7.0",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.1",
+    "@types/node": "^25.3.3",
+    "tsx": "^4.19.3",
+    "typescript": "^5.9.3",
+    "vite": "^6.2.5"
+  }
+}
