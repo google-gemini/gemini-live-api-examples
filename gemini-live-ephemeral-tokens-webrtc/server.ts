@@ -26,6 +26,7 @@ app.post("/api/session", async (req, res) => {
 });
 
 app.use(express.static(distDir));
+// Express 5 (path-to-regexp v8) requires a named wildcard; bare "*" throws a PathError.
 app.get("/{*splat}", (_req, res) => {
   res.sendFile(path.join(distDir, "index.html"));
 });

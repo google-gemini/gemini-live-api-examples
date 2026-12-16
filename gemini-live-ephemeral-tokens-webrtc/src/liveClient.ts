@@ -74,9 +74,37 @@ export interface ConnectLiveOptions extends CreateSessionRequest {
   cameraDeviceId?: string;
 }
 
-type LiveWireEvent = Record<string, unknown> & {
+interface UsageWirePayload {
+  total_input_tokens?: unknown;
+  input_tokens?: unknown;
+  total_output_tokens?: unknown;
+  output_tokens?: unknown;
+  total_thought_tokens?: unknown;
+  thinking_tokens?: unknown;
+  thought_tokens?: unknown;
+  total_tokens?: unknown;
+  total_audio_seconds?: unknown;
+  total_audio_video_seconds?: unknown;
+  [key: string]: unknown;
+}
+
+interface ErrorWirePayload {
+  message?: unknown;
+  [key: string]: unknown;
+}
+
+interface LiveWireEvent extends TranscriptEventPayload {
   event_type?: string;
-};
+  status?: unknown;
+  usage?: unknown;
+  error?: unknown;
+  message?: unknown;
+  call_id?: unknown;
+  name?: unknown;
+  arguments?: unknown;
+  args?: unknown;
+  [key: string]: unknown;
+}
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -93,7 +121,7 @@ function extractUsage(
   payload: unknown,
   current: UsageSnapshot,
 ): UsageSnapshot | null {
-  const usage = asRecord(payload);
+  const usage = asRecord(payload) as UsageWirePayload | undefined;
   if (!usage) return null;
 
   const next: UsageSnapshot = { ...current, model };
@@ -650,7 +678,7 @@ export class LiveWebRtcClient {
       }
 
       case "error": {
-        const errObj = asRecord(event.error);
+        const errObj = asRecord(event.error) as ErrorWirePayload | undefined;
         const message =
           (typeof errObj?.message === "string" && errObj.message) ||
           (typeof event.message === "string" && event.message) ||
