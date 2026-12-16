@@ -122,7 +122,7 @@ class FunctionCallDefinition {
    * @param {object} parameters  - JSON Schema object
    * @param {string[]} requiredParameters
    * @param {string|null} behavior - Optional. "NON_BLOCKING" (default when omitted
-   *   on gemini-4-live) to run asynchronously, or "BLOCKING" (only supported in
+   *   on gemini-live-1) to run asynchronously, or "BLOCKING" (only supported in
    *   default/MINIMAL thinking mode).
    */
   constructor(name, description, parameters, requiredParameters, behavior = null) {
@@ -165,9 +165,9 @@ class FunctionCallDefinition {
  * Main Gemini Live API client
  */
 class GeminiLiveAPI {
-  constructor(token, model = "gemini-4-live") {
+  constructor(token, model = "gemini-live-1") {
     this.token = token;
-    this.model = model || "gemini-4-live";
+    this.model = model || "gemini-live-1";
     this.modelUri = `models/${this.model}`;
 
     this.responseModalities = ["AUDIO"];

@@ -138,7 +138,7 @@ async function connect() {
       throw new Error(`Failed to fetch token: ${response.statusText}`);
     }
     const { token } = await response.json();
-    const model = elements.model.value.trim() || "gemini-4-live";
+    const model = elements.model.value.trim() || "gemini-live-1";
 
     updateStatus("connectionStatus", "Connecting...");
 

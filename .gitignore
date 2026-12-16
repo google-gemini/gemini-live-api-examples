@@ -1,5 +1,7 @@
 node_modules
+dist
 __pycache__
 .venv
 .env
 .env*
+!.env.example

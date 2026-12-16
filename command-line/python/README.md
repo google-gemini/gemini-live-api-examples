@@ -1,6 +1,6 @@
 # Gemini Live API – Command Line (Python)
 
-A minimal command-line app that streams microphone audio to **Gemini 4 Live** (`gemini-4-live`) and plays back the response in real time.
+A minimal command-line app that streams microphone audio to **Gemini Live 1** (`gemini-live-1`) and plays back the response in real time.
 
 > **Note:** Use headphones. This script uses the system default audio input and output, which often won't include echo cancellation. To prevent the model from interrupting itself, use headphones.
 

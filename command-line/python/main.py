@@ -14,10 +14,17 @@ CHUNK_SIZE = 1024
 pya = pyaudio.PyAudio()
 
 # --- Live API config ---
-MODEL = "gemini-4-live"
+MODEL = "gemini-live-1"
 CONFIG = {
     "response_modalities": ["AUDIO"],
     "system_instruction": "You are a helpful and friendly AI assistant.",
+    "speech_config": {
+        "voice_config": {
+            "prebuilt_voice_config": {
+                "voice_name": "Fola",
+            }
+        }
+    },
     "output_audio_transcription": {},
     "input_audio_transcription": {},
 }
@@ -63,7 +70,7 @@ async def receive_audio(session):
                 for part in sc.model_turn.parts:
                     if part.inline_data and isinstance(part.inline_data.data, bytes):
                         audio_queue_output.put_nowait(part.inline_data.data)
-            if sc.output_transcription:
+            if sc.output_transcription and sc.output_transcription.text:
                 if last_was_input:
                     print()
                     last_was_input = False
@@ -71,7 +78,7 @@ async def receive_audio(session):
                 print(t, end="", flush=True)
                 if t.rstrip()[-1:] in '.!?':
                     print()
-            if sc.input_transcription:
+            if sc.input_transcription and sc.input_transcription.text:
                 if not last_was_input:
                     print()
                     last_was_input = True
