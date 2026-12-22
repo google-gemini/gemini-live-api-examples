@@ -1,6 +1,6 @@
 # Gemini Live API – Gen AI Go SDK Web Example
 
-A minimal, zero-build-frontend multimodal web application built with **Go** (`net/http` + [`google.golang.org/genai`](https://pkg.go.dev/google.golang.org/genai) + `gorilla/websocket`) and **Gemini 4 Live** (`gemini-4-live`, `v1beta`).
+A minimal, zero-build-frontend multimodal web application built with **Go** (`net/http` + [`google.golang.org/genai`](https://pkg.go.dev/google.golang.org/genai) + `gorilla/websocket`) and **Gemini Live 1** (`gemini-live-1`, `v1beta`).
 
 ## Features
 
@@ -25,7 +25,7 @@ Open [http://localhost:8000](http://localhost:8000) in your browser and click **
 # Unit tests
 go test -v ./...
 
-# End-to-end WebSocket smoke test against gemini-4-live (uses quota)
+# End-to-end WebSocket smoke test against gemini-live-1 (uses quota)
 GEMINI_LIVE_SMOKE=1 go test -run TestLiveWebSocketSmoke -v -count=1 ./...
 ```
 

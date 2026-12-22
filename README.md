@@ -89,7 +89,7 @@ Live API:
 ### Legacy `BidiGenerateContent` WebSocket Examples (Backwards Compatibility)
 
 *   **[Gen AI SDK Python example](./gemini-live-genai-python-sdk/README.md)**: Connect to the legacy `BidiGenerateContent` Live API using the Python Gen AI SDK (`google-genai`) and a FastAPI WebSocket backend.
-*   **[Gen AI SDK Go example](./gemini-live-genai-go-sdk/README.md)**: Connect to the legacy `BidiGenerateContent` Live API (`gemini-4-live`) using the official Go Gen AI SDK (`google.golang.org/genai`) and `net/http` + WebSockets with a zero-build Vanilla JS frontend.
+*   **[Gen AI SDK Go example](./gemini-live-genai-go-sdk/README.md)**: Connect to the legacy `BidiGenerateContent` Live API using the official Go Gen AI SDK (`google.golang.org/genai`) and `net/http` + WebSockets with a zero-build Vanilla JS frontend.
 *   **[Ephemeral tokens & raw WebSocket example](./gemini-live-ephemeral-tokens-websocket/README.md)**: Legacy raw `BidiGenerateContentConstrained` WebSocket protocol example with a vanilla JavaScript frontend and a Python token server.
 *   **[Command-line Python example](./command-line/python/README.md)**: Minimal command-line app that streams microphone audio to `BidiGenerateContent` using Python.
 *   **[Command-line Node.js example](./command-line/node/README.md)**: Minimal command-line app that streams microphone audio to `BidiGenerateContent` using Node.js (`@google/genai >= 3.7.0`).

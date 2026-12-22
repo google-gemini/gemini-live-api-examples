@@ -141,7 +141,7 @@ func TestParseClientTextFrame(t *testing.T) {
 
 func TestLiveWebSocketSmoke(t *testing.T) {
 	if os.Getenv("GEMINI_LIVE_SMOKE") != "1" {
-		t.Skip("set GEMINI_LIVE_SMOKE=1 to run end-to-end WebSocket smoke test against gemini-4-live")
+		t.Skip("set GEMINI_LIVE_SMOKE=1 to run end-to-end WebSocket smoke test against gemini-live-1")
 	}
 	apiKey := strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
 	if apiKey == "" {
