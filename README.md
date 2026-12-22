@@ -5,7 +5,7 @@ Gemini. It processes continuous streams of audio, video, or text to deliver
 immediate, human-like spoken responses, creating a natural conversational
 experience for your users.
 
-![Live API Overview](https://ai.google.dev/gemini-api/docs/images/live-api-overview.png)
+![Live API Overview](https://www.gstatic.com/cloud-cms/995b16822e9fa0e87694e97e1da60e42.png)
 
 [Try the Live API in Google AI Studio](https://aistudio.google.com/live)
 
