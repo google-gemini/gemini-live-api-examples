@@ -65,10 +65,9 @@ export class RollingCaptionsManager {
 
     const reusable = this.findReusableRow(transcriptId, source, now, "");
     if (reusable) {
-      reusable.transcriptId = transcriptId;
       reusable.finished = false;
       reusable.updatedAt = now;
-      this.activeRowByStream.set(transcriptId, reusable.id);
+      this.bindStreamToRow(transcriptId, reusable);
     }
     return this.rows;
   }
@@ -96,8 +95,9 @@ export class RollingCaptionsManager {
         this.findReusableRow(transcriptId, source, now, rawText) ||
         this.createRow(transcriptId, source, now);
       row.interimText = rawText.trim();
+      row.finished = false;
       row.updatedAt = now;
-      this.activeRowByStream.set(transcriptId, row.id);
+      this.bindStreamToRow(transcriptId, row);
       return this.rows;
     }
 
@@ -108,11 +108,12 @@ export class RollingCaptionsManager {
       this.findReusableRow(transcriptId, source, now, rawText) ||
       this.createRow(transcriptId, source, now);
     row.interimText = "";
+    row.finished = false;
 
     if (countWords(row.finalText) + words.length <= MAX_WORDS_PER_ROW) {
       row.finalText = appendText(row.finalText, rawText);
       row.updatedAt = now;
-      this.activeRowByStream.set(transcriptId, row.id);
+      this.bindStreamToRow(transcriptId, row);
       return this.rows;
     }
 
@@ -128,7 +129,7 @@ export class RollingCaptionsManager {
       const slice = remaining.splice(0, available);
       current.finalText = appendText(current.finalText, slice.join(" "));
       current.updatedAt = now;
-      this.activeRowByStream.set(transcriptId, current.id);
+      this.bindStreamToRow(transcriptId, current);
     }
     return this.rows;
   }
@@ -161,6 +162,16 @@ export class RollingCaptionsManager {
       }
     }
     return this.rows;
+  }
+
+  bindStreamToRow(transcriptId, row) {
+    for (const [key, value] of this.activeRowByStream.entries()) {
+      if (value === row.id && key !== transcriptId) {
+        this.activeRowByStream.delete(key);
+      }
+    }
+    row.transcriptId = transcriptId;
+    this.activeRowByStream.set(transcriptId, row.id);
   }
 
   findRowByStream(transcriptId) {
