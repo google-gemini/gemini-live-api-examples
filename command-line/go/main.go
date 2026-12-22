@@ -34,7 +34,7 @@ import (
 )
 
 const (
-	defaultModel      = "gemini-4-live"
+	defaultModel      = "gemini-live-1"
 	defaultVoice      = "Fola"
 	sendSampleRate    = 16000
 	receiveSampleRate = 24000

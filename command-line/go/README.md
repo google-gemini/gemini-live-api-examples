@@ -1,6 +1,6 @@
 # Gemini Live API – Command Line (Go)
 
-A minimal Go command-line app that streams microphone audio to **Gemini 4 Live** (`gemini-4-live`) using the official [`google.golang.org/genai`](https://pkg.go.dev/google.golang.org/genai) SDK (`v1beta`) and plays back the response in real time.
+A minimal Go command-line app that streams microphone audio to **Gemini Live 1** (`gemini-live-1`) using the official [`google.golang.org/genai`](https://pkg.go.dev/google.golang.org/genai) SDK (`v1beta`) and plays back the response in real time.
 
 > **Note:** Use headphones. This app uses the system default audio input and output, which may not include echo cancellation. To prevent the model from interrupting itself, use headphones.
 
@@ -19,12 +19,12 @@ A minimal Go command-line app that streams microphone audio to **Gemini 4 Live**
 go run .
 ```
 
-You should see **"Connected to Gemini (gemini-4-live, voice=Fola). Start speaking!"** — talk into your mic and you'll hear the model reply with live transcripts printed to the terminal. Press `Ctrl+C` to stop.
+You should see **"Connected to Gemini (gemini-live-1, voice=Fola). Start speaking!"** — talk into your mic and you'll hear the model reply with live transcripts printed to the terminal. Press `Ctrl+C` to stop.
 
 ### Useful Flags
 
 ```bash
-# List prebuilt voices from the extended Gemini 4 Live voice library
+# List prebuilt voices from the extended Gemini Live 1 voice library
 go run . --list-voices
 
 # Choose a different voice or enable background reasoning (LOW, MEDIUM, HIGH)
