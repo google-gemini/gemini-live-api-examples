@@ -1,0 +1,7 @@
+.git
+.env
+.env.*
+!.env.example
+*_test.go
+README.md
+deployment_cloud_run.md

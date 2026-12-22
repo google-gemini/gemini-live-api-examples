@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cobalt">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gemini Live Interactions — Native WebRTC (Go)</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="header">
+        <div>
+          <h1>Gemini Live Interactions — Native WebRTC (Go)</h1>
+          <p class="subtitle">
+            Pure Go stdlib ephemeral token server + zero-build browser
+            <code>RTCPeerConnection</code> (<code>v1beta</code>)
+          </p>
+        </div>
+        <div class="status-group">
+          <span id="phase-badge" class="badge badge-offline" role="status" aria-live="polite">
+            Offline
+          </span>
+          <span id="interaction-status" class="meta-pill">disconnected</span>
+        </div>
+      </header>
+
+      <section class="card" aria-labelledby="config-heading">
+        <h2 id="config-heading">Session Configuration</h2>
+        <div class="config-grid">
+          <div class="field">
+            <label for="model-select">Model</label>
+            <select id="model-select">
+              <option value="gemini-live-1">gemini-live-1 (Turn-based, 70+ languages)</option>
+              <option value="gemini-live-duplex-1">gemini-live-duplex-1 (Full-duplex peer, EN)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="thinking-select">Thinking Level</label>
+            <select id="thinking-select">
+              <option value="minimal">minimal</option>
+              <option value="low" selected>low</option>
+              <option value="medium">medium</option>
+              <option value="high">high</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="voice-input">Voice (preset)</label>
+            <input id="voice-input" type="text" value="Fola" autocomplete="off" />
+          </div>
+
+          <div class="field">
+            <label for="language-input">Language</label>
+            <input id="language-input" type="text" value="en-US" autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="field field-wide">
+          <label for="system-instruction">System Instruction</label>
+          <textarea
+            id="system-instruction"
+            rows="2"
+          >You are a helpful, concise voice partner. Keep spoken responses natural and direct.</textarea>
+        </div>
+
+        <div class="toggles">
+          <label class="checkbox-label">
+            <input id="google-search-toggle" type="checkbox" checked />
+            <span>Google Search grounding</span>
+          </label>
+          <label class="checkbox-label">
+            <input id="client-tools-toggle" type="checkbox" checked />
+            <span>Async client tools (<code>get_order_status</code>, <code>set_stage_theme</code>, <code>get_local_time</code>)</span>
+          </label>
+          <label class="checkbox-label">
+            <input id="camera-at-connect-toggle" type="checkbox" />
+            <span>Start with native WebRTC camera (1 FPS)</span>
+          </label>
+        </div>
+
+        <div id="duplex-notice" class="notice" hidden>
+          <strong>Duplex 1 Continuous Capture Notice:</strong>
+          <code>gemini-live-duplex-1</code> continuously captures microphone audio
+          (and 1 FPS video when enabled), is duration-billed, and should not be used
+          in always-on applications. Notify bystanders and always hang up cleanly.
+          <label class="checkbox-label consent-row">
+            <input id="duplex-consent-checkbox" type="checkbox" />
+            <span>I acknowledge continuous capture and duration billing for this session.</span>
+          </label>
+        </div>
+
+        <div class="actions">
+          <button id="connect-btn" type="button" class="btn btn-primary">Connect WebRTC</button>
+          <button id="disconnect-btn" type="button" class="btn btn-danger" disabled>Hang Up</button>
+          <button id="mute-btn" type="button" class="btn" disabled>Mute Mic</button>
+          <button id="camera-btn" type="button" class="btn" disabled>Camera (1 FPS)</button>
+          <button id="screen-btn" type="button" class="btn" disabled>Screen Share (1 FPS)</button>
+        </div>
+      </section>
+
+      <div class="workspace">
+        <section class="card" aria-labelledby="captions-heading">
+          <div class="card-header">
+            <h2 id="captions-heading">3-Row Rolling Captions</h2>
+            <span id="session-meta" class="meta-text">Not connected</span>
+          </div>
+          <div
+            id="captions-stage"
+            class="captions-stage"
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions text"
+            tabindex="0"
+          >
+            <p class="placeholder">Connect and speak to see live rolling captions.</p>
+          </div>
+
+          <div id="video-wrapper" class="video-wrapper" hidden>
+            <video id="video-preview" playsinline muted autoplay></video>
+          </div>
+
+          <form id="text-form" class="text-form">
+            <label for="text-input" class="sr-only">Send discrete text turn</label>
+            <input
+              id="text-input"
+              type="text"
+              placeholder="Send a discrete text turn (gemini-live-1 only)..."
+              disabled
+              autocomplete="off"
+            />
+            <button id="send-text-btn" type="submit" class="btn" disabled>Send</button>
+          </form>
+        </section>
+
+        <section class="card" aria-labelledby="activity-heading">
+          <div class="card-header">
+            <h2 id="activity-heading">Activity &amp; Tool Calls</h2>
+            <button id="clear-activity-btn" type="button" class="btn btn-small">Clear</button>
+          </div>
+          <ul id="activity-log" class="activity-log"></ul>
+        </section>
+      </div>
+
+      <section class="card usage-card" aria-labelledby="usage-heading">
+        <h2 id="usage-heading">Session Usage</h2>
+        <div id="usage-grid" class="usage-grid">
+          <div><span class="usage-label">Audio</span><strong id="usage-audio">0.0s</strong></div>
+          <div><span class="usage-label">Audio + Video</span><strong id="usage-av">0.0s</strong></div>
+          <div><span class="usage-label">Input Tokens</span><strong id="usage-in">0</strong></div>
+          <div><span class="usage-label">Output Tokens</span><strong id="usage-out">0</strong></div>
+          <div><span class="usage-label">Thought Tokens</span><strong id="usage-thought">0</strong></div>
+        </div>
+      </section>
+
+      <audio id="remote-audio" autoplay playsinline></audio>
+    </main>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

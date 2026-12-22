@@ -85,6 +85,7 @@ Live API:
 ### Live Interactions API (WebRTC — Recommended)
 
 *   **[Ephemeral tokens & native WebRTC example (TypeScript / Vite / Node.js)](./gemini-live-ephemeral-tokens-webrtc/README.md)**: **Recommended browser starter.** Uses `@google/genai >= 3.7.0` with a Node.js backend that creates `store: false` live interactions and mints ephemeral tokens, paired with a browser `InteractionWebRTCTransport` client supporting `gemini-live-1` and `gemini-live-duplex-1`, 3-row Rolling Captions, camera & screen share, async client tools + Google Search, and seamless `interaction.requires_reconnection` handling.
+*   **[Ephemeral tokens & native WebRTC example (Go / Vanilla JS)](./gemini-live-ephemeral-tokens-webrtc-go/README.md)**: Zero-dependency pure Go stdlib (`net/http`) token server with an embedded zero-build Vanilla JS `RTCPeerConnection` client supporting `gemini-live-1` and `gemini-live-duplex-1`, dual `"events"` DataChannels, 3-row Rolling Captions, 1 FPS video/screen share, async client tools + Google Search, and seamless reconnection.
 
 ### Legacy `BidiGenerateContent` WebSocket Examples (Backwards Compatibility)
 
