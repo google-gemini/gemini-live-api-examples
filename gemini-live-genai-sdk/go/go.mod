@@ -1,4 +1,4 @@
-module github.com/google-gemini/gemini-live-api-examples/gemini-live-genai-go-sdk
+module github.com/google-gemini/gemini-live-api-examples/gemini-live-genai-sdk/go
 
 go 1.27.4
 

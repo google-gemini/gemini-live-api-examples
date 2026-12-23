@@ -2,7 +2,4 @@
 .gitignore
 .env
 .env.*
-.beads
-.dolt
-.serena
 *_test.go

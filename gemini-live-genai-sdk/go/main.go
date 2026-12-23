@@ -19,6 +19,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -26,19 +27,30 @@ import (
 	"google.golang.org/genai"
 )
 
-func newServerMux(client *genai.Client, opts sessionOptions) *http.ServeMux {
-	upgrader := websocket.Upgrader{
-		CheckOrigin: func(*http.Request) bool { return true },
+func resolveFrontendDir() string {
+	if dir := strings.TrimSpace(os.Getenv("FRONTEND_DIR")); dir != "" {
+		return dir
 	}
+	for _, candidate := range []string{filepath.Join("..", "frontend"), "frontend"} {
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+	}
+	return filepath.Join("..", "frontend")
+}
+
+func newServerMux(client *genai.Client, opts sessionOptions) *http.ServeMux {
+	var upgrader websocket.Upgrader
+	frontendDir := resolveFrontendDir()
 
 	mux := http.NewServeMux()
-	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir("frontend"))))
+	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir(frontendDir))))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
 			return
 		}
-		http.ServeFile(w, r, "frontend/index.html")
+		http.ServeFile(w, r, filepath.Join(frontendDir, "index.html"))
 	})
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
