@@ -16,7 +16,6 @@ package main
 
 import (
 	"context"
-	"embed"
 	"encoding/json"
 	"errors"
 	"io"
@@ -25,21 +24,32 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 )
 
-//go:embed all:frontend
-var frontendEmbed embed.FS
-
 const (
-	defaultPort            = "8000"
+	defaultPort            = "3000"
 	maxSessionRequestBytes = 32 << 10 // 32 KiB
 )
 
 type sessionCreator interface {
 	CreateLiveSession(ctx context.Context, req CreateSessionRequest) (CreateSessionResponse, error)
+}
+
+func resolveDistDir() string {
+	if dir := strings.TrimSpace(os.Getenv("DIST_DIR")); dir != "" {
+		return dir
+	}
+	for _, candidate := range []string{filepath.Join("..", "dist"), "dist"} {
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+	}
+	return filepath.Join("..", "dist")
 }
 
 func newServerMux(creator sessionCreator, staticFS fs.FS) *http.ServeMux {
@@ -68,7 +78,30 @@ func newServerMux(creator sessionCreator, staticFS fs.FS) *http.ServeMux {
 		}
 	})
 
-	mux.Handle("GET /", http.FileServer(http.FS(staticFS)))
+	fileServer := http.FileServer(http.FS(staticFS))
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		clean := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if clean == "" || clean == "." {
+			clean = "index.html"
+		}
+		if info, err := fs.Stat(staticFS, clean); err == nil && !info.IsDir() {
+			fileServer.ServeHTTP(w, r)
+			return
+		}
+		// SPA fallback to index.html, matching server.ts.
+		indexBytes, err := fs.ReadFile(staticFS, "index.html")
+		if err != nil {
+			http.Error(
+				w,
+				"Frontend dist/ not found. Run `npm run build` in the parent directory, or run `VITE_API_PROXY=http://localhost:"+defaultPort+" npm run dev`.",
+				http.StatusServiceUnavailable,
+			)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(indexBytes)
+	})
+
 	return mux
 }
 
@@ -96,12 +129,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	staticFS, err := fs.Sub(frontendEmbed, "frontend")
-	if err != nil {
-		slog.Error("failed to load embedded frontend assets", "err", err)
-		os.Exit(1)
-	}
-
+	distDir := resolveDistDir()
 	port := strings.TrimSpace(os.Getenv("PORT"))
 	if port == "" {
 		port = defaultPort
@@ -109,7 +137,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           newServerMux(client, staticFS),
+		Handler:           newServerMux(client, os.DirFS(distDir)),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -128,6 +156,7 @@ func main() {
 
 	slog.Info("Gemini Live Interactions (WebRTC) Go server listening",
 		"url", "http://localhost:"+port,
+		"dist_dir", distDir,
 		"default_model", client.defaultModel,
 	)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

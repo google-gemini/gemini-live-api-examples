@@ -147,7 +147,8 @@ func TestCreateLiveSessionAndHTTPHandler(t *testing.T) {
 	}
 
 	staticFS := fstest.MapFS{
-		"index.html": {Data: []byte("<!doctype html><title>test</title>")},
+		"index.html":    {Data: []byte("<!doctype html><title>spa</title>")},
+		"assets/app.js": {Data: []byte("console.log('ok');")},
 	}
 	srv := httptest.NewServer(newServerMux(client, staticFS))
 	defer srv.Close()
@@ -177,18 +178,22 @@ func TestCreateLiveSessionAndHTTPHandler(t *testing.T) {
 	if !sawCreate || !sawToken {
 		t.Fatalf("expected both /interactions and /auth_tokens calls, got create=%v token=%v", sawCreate, sawToken)
 	}
-	if got.InteractionID != "int_abc123" {
-		t.Errorf("InteractionID = %q, want int_abc123", got.InteractionID)
-	}
-	if got.AuthToken != "auth_tokens/tok_xyz" {
-		t.Errorf("AuthToken = %q, want auth_tokens/tok_xyz", got.AuthToken)
+	if got.InteractionID != "int_abc123" || got.AuthToken != "auth_tokens/tok_xyz" {
+		t.Errorf("unexpected response: %+v", got)
 	}
 	if got.Model != "gemini-live-duplex-1" || got.ThinkingLevel != "high" {
 		t.Errorf("got model=%q thinking=%q, want gemini-live-duplex-1/high", got.Model, got.ThinkingLevel)
 	}
-	wantWebRTC := fakeAPI.URL + "/v1beta/interactions/int_abc123:webrtc"
-	if got.WebRTCURL != wantWebRTC {
-		t.Errorf("WebRTCURL = %q, want %q", got.WebRTCURL, wantWebRTC)
+
+	// Verify static asset serving and SPA fallback.
+	spaResp, err := srv.Client().Get(srv.URL + "/some/client/route")
+	if err != nil {
+		t.Fatalf("GET /some/client/route failed: %v", err)
+	}
+	defer func() { _ = spaResp.Body.Close() }()
+	spaBody, _ := io.ReadAll(spaResp.Body)
+	if spaResp.StatusCode != http.StatusOK || !strings.Contains(string(spaBody), "<title>spa</title>") {
+		t.Errorf("SPA fallback status=%d body=%q", spaResp.StatusCode, string(spaBody))
 	}
 }
 

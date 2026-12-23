@@ -30,7 +30,6 @@ import (
 const (
 	defaultAPIBaseURL        = "https://generativelanguage.googleapis.com/v1beta"
 	defaultModel             = "gemini-live-1"
-	duplexModel              = "gemini-live-duplex-1"
 	defaultVoice             = "Fola"
 	defaultLanguage          = "en-US"
 	defaultSystemInstruction = "You are a helpful, concise voice partner. Keep spoken responses natural and direct."
@@ -38,7 +37,7 @@ const (
 )
 
 // CreateSessionRequest holds optional session overrides posted by the browser
-// to POST /api/session.
+// to POST /api/session (matching shared/tools.ts).
 type CreateSessionRequest struct {
 	Model              string `json:"model,omitempty"`
 	SystemInstruction  string `json:"systemInstruction,omitempty"`
@@ -50,15 +49,14 @@ type CreateSessionRequest struct {
 }
 
 // CreateSessionResponse returns only the interaction ID and short-lived
-// interaction-scoped ephemeral token to the browser. The master GEMINI_API_KEY
-// never leaves the Go server.
+// interaction-scoped ephemeral token to the browser (matching shared/tools.ts).
+// The master GEMINI_API_KEY never leaves the Go server.
 type CreateSessionResponse struct {
 	InteractionID string `json:"interactionId"`
 	AuthToken     string `json:"authToken"`
 	ExpiresAt     string `json:"expiresAt,omitempty"`
 	Model         string `json:"model"`
 	ThinkingLevel string `json:"thinkingLevel"`
-	WebRTCURL     string `json:"webrtcUrl"`
 }
 
 type speechConfigEntry struct {
@@ -300,7 +298,6 @@ func (c *interactionsClient) CreateLiveSession(ctx context.Context, req CreateSe
 		ExpiresAt:     tokenResp.ExpiresAt,
 		Model:         model,
 		ThinkingLevel: thinkingLevel,
-		WebRTCURL:     c.baseURL + "/interactions/" + url.PathEscape(created.ID) + ":webrtc",
 	}, nil
 }
 
