@@ -123,7 +123,16 @@ export class RollingCaptionsManager {
       return this.rows;
     }
 
-    let row = this.findReusableRow(transcriptId, source, now, rawText);
+    const previous = this.findRowByStream(transcriptId);
+    // An interim-only row can take the first part of the final delta, even
+    // when the rest needs to wrap. Avoid leaving an empty speaker badge.
+    let row = previous && !previous.finalText
+      ? previous
+      : this.findReusableRow(transcriptId, source, now, rawText);
+    if (previous && previous !== row) {
+      previous.interimText = "";
+      previous.finished = true;
+    }
     if (!row) {
       row = this.createRow(transcriptId, source, now);
     }
