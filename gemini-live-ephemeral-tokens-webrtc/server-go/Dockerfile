@@ -7,6 +7,8 @@ RUN npm ci
 COPY index.html tsconfig.json vite.config.ts ./
 COPY shared ./shared
 COPY src ./src
+COPY server ./server
+COPY server.ts ./
 RUN npm run build
 
 FROM golang:1.27-bookworm AS backend
