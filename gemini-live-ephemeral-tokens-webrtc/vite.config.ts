@@ -54,9 +54,21 @@ function liveSessionApiPlugin(): Plugin {
   };
 }
 
+const apiProxy = process.env.VITE_API_PROXY?.trim();
+
 export default defineConfig({
-  plugins: [liveSessionApiPlugin()],
+  plugins: apiProxy ? [] : [liveSessionApiPlugin()],
   server: {
     port: 5173,
+    ...(apiProxy
+      ? {
+          proxy: {
+            "/api": {
+              target: apiProxy,
+              changeOrigin: true,
+            },
+          },
+        }
+      : {}),
   },
 });

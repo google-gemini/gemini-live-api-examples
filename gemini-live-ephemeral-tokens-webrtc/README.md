@@ -50,6 +50,26 @@ npm start
 # Serves dist/ and POST /api/session on http://localhost:3000
 ```
 
+### Alternative Backend: Zero-Dependency Go Token Server (`server-go/`)
+
+A pure Go stdlib (`net/http`, 0 external dependencies) token server is included under [`server-go/`](./server-go/) and serves the exact same `POST /api/session` contract and shared Vite frontend:
+
+```bash
+# Option 1: Production static serving (after `npm run build`)
+cd server-go
+export GEMINI_API_KEY="your_api_key_here"
+go run .
+# Serves ../dist and POST /api/session on http://localhost:3000
+
+# Option 2: Vite hot-reload dev proxy -> Go backend
+# Terminal 1 (from server-go/):
+PORT=3000 GEMINI_API_KEY="your_api_key_here" go run .
+# Terminal 2 (from gemini-live-ephemeral-tokens-webrtc/):
+VITE_API_PROXY=http://localhost:3000 npm run dev
+```
+
+You can also run Go unit tests (`cd server-go && go test -v ./...`), the live token smoke test (`GEMINI_LIVE_SMOKE=1 go test -run TestLiveInteractionsSessionSmoke -v -count=1 ./...`), or build a single distroless container combining the Vite build and Go binary (`docker build -f server-go/Dockerfile -t gemini-live-webrtc-go .`).
+
 ## Architecture & Key Patterns
 
 1. **Server-Side Ephemeral Token Minting ([server/session.ts](./server/session.ts))**:
@@ -85,7 +105,13 @@ gemini-live-ephemeral-tokens-webrtc/
 ├── shared/
 │   └── tools.ts             # Shared model constraints & tool declarations
 ├── server/
-│   └── session.ts           # Server-side interactions.create + authTokens.create
+│   └── session.ts           # Server-side interactions.create + authTokens.create (Node.js)
+├── server-go/
+│   ├── go.mod               # Pure Go stdlib token server (0 external dependencies)
+│   ├── main.go              # Serves ../dist (SPA fallback) + POST /api/session
+│   ├── session.go           # v1beta REST interactions + auth_tokens client
+│   ├── session_test.go      # Unit tests + optional GEMINI_LIVE_SMOKE live test
+│   └── Dockerfile           # Multi-stage Node (Vite dist/) + Go distroless image
 └── src/
     ├── main.ts              # UI bindings, model switching & Duplex 1 consent gate
     ├── liveClient.ts        # InteractionWebRTCTransport client & reconnect loop
