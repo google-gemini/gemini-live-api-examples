@@ -3,6 +3,7 @@ import base64
 import json
 import logging
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
@@ -41,13 +42,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Serve static files
-app.mount("/static", StaticFiles(directory="frontend"), name="static")
+# Serve static files from shared ../frontend (or ./frontend inside Docker)
+_default_frontend = Path(__file__).resolve().parent.parent / "frontend"
+if not _default_frontend.is_dir():
+    _default_frontend = Path(__file__).resolve().parent / "frontend"
+FRONTEND_DIR = Path(os.getenv("FRONTEND_DIR", str(_default_frontend)))
+
+app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
 
 @app.get("/")
 async def root():
-    return FileResponse("frontend/index.html")
+    return FileResponse(str(FRONTEND_DIR / "index.html"))
 
 
 @app.websocket("/ws")
