@@ -10,7 +10,7 @@ RUN apt-get update && apt-get install -y \
 COPY python/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY python/ .
+COPY python/*.py ./
 COPY frontend /app/frontend
 
 ENV FRONTEND_DIR=/app/frontend
