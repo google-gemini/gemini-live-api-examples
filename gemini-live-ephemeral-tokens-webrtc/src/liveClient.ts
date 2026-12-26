@@ -186,6 +186,7 @@ export class LiveWebRtcClient {
   private mediaStream: MediaStream | null = null;
   private audioElement: HTMLAudioElement | null = null;
   private dataChannelVideo: DataChannelVideoSender | null = null;
+  private videoRequestId = 0;
 
   private interactionId = "";
   private model: LiveModelId = "gemini-live-1";
@@ -402,6 +403,7 @@ export class LiveWebRtcClient {
     }
 
     this.stopAllVideo();
+    const requestId = this.videoRequestId;
 
     const stream = await navigator.mediaDevices.getUserMedia({
       video: {
@@ -413,7 +415,7 @@ export class LiveWebRtcClient {
       audio: false,
     });
 
-    await this.startDataChannelVideo("camera", stream);
+    if (!(await this.startDataChannelVideo("camera", stream, requestId))) return;
     this.emitActivity(
       "system",
       "Camera On",
@@ -436,13 +438,14 @@ export class LiveWebRtcClient {
     }
 
     this.stopAllVideo();
+    const requestId = this.videoRequestId;
 
     const stream = await navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: 1 },
       audio: false,
     });
 
-    await this.startDataChannelVideo("screen", stream);
+    if (!(await this.startDataChannelVideo("screen", stream, requestId))) return;
     this.emitActivity(
       "system",
       "Screen Share On",
@@ -754,7 +757,14 @@ export class LiveWebRtcClient {
   private async startDataChannelVideo(
     source: DataChannelVideoSource,
     stream: MediaStream,
-  ): Promise<void> {
+    requestId: number,
+  ): Promise<boolean> {
+    // Permission can arrive after disconnect or after a newer source was selected.
+    if (requestId !== this.videoRequestId || !this.isConnected) {
+      for (const track of stream.getTracks()) track.stop();
+      return false;
+    }
+
     const sender = new DataChannelVideoSender({
       source,
       stream,
@@ -788,6 +798,7 @@ export class LiveWebRtcClient {
       source === "screen" ? "datachannel-screen" : "datachannel-camera";
     this.callbacks.onVideoStateChange(this.activeVideoMode, stream);
     await sender.start();
+    return this.dataChannelVideo === sender;
   }
 
   private stopNativeVideoTrack(): void {
@@ -818,6 +829,7 @@ export class LiveWebRtcClient {
   }
 
   private stopDataChannelVideo(): void {
+    this.videoRequestId++;
     if (this.dataChannelVideo) {
       this.dataChannelVideo.stop();
       this.dataChannelVideo = null;
