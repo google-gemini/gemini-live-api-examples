@@ -206,8 +206,12 @@ class BaseVideoCapture {
    * Start capturing and sending frames
    */
   startCapturing() {
+    // JPEG encoding and file reads can finish after a stop or restart.
+    const stream = this.mediaStream;
+    const isActive = () => this.isStreaming && this.mediaStream === stream;
+
     const captureFrame = () => {
-      if (!this.isStreaming) return;
+      if (!isActive()) return;
 
       // Draw current frame to canvas
       this.ctx.drawImage(
@@ -221,10 +225,11 @@ class BaseVideoCapture {
       // Convert to JPEG and send
       this.canvas.toBlob(
         (blob) => {
-          if (!blob) return;
+          if (!blob || !isActive()) return;
 
           const reader = new FileReader();
-          reader.onloadend = () => {
+          reader.onload = () => {
+            if (!isActive()) return;
             const base64 = reader.result.split(",")[1];
             if (this.client && this.client.connected) {
               this.client.sendImageMessage(base64, "image/jpeg");
