@@ -230,7 +230,7 @@ class BaseVideoCapture {
           const reader = new FileReader();
           reader.onload = () => {
             if (!isActive()) return;
-            const base64 = reader.result.split(",")[1];
+            const base64 = reader.result.substring(reader.result.indexOf(",") + 1);
             if (this.client && this.client.connected) {
               this.client.sendImageMessage(base64, "image/jpeg");
             }
