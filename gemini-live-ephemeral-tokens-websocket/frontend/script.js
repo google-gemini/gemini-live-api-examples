@@ -246,6 +246,8 @@ function disconnect() {
   }
   if (state.video.streamer) state.video.streamer.stop();
   if (state.screen.capture) state.screen.capture.stop();
+  state.video.streamer = null;
+  state.screen.capture = null;
 
   // Clean up audio player
   if (state.audio.player) {
@@ -458,6 +460,7 @@ async function toggleVideo() {
           height: 480,
           deviceId: selectedCameraId || null,
         });
+        if (!video) return;
         state.video.isStreaming = true;
 
         elements.videoPreview.srcObject = video.srcObject;
@@ -492,6 +495,7 @@ async function toggleScreen() {
 
       if (state.screen.capture) {
         const video = await state.screen.capture.start({ fps: 0.5 });
+        if (!video) return;
         state.screen.isSharing = true;
 
         // Show screen preview in the same video element

@@ -170,6 +170,8 @@ class BaseVideoCapture {
     this.mediaStream = null;
     this.isStreaming = false;
     this.captureInterval = null;
+    this.pendingStart = null;
+    this.finishMetadata = null;
     this.fps = 1; // Default 1 frame per second
     this.quality = 0.8; // Default JPEG quality
   }
@@ -193,21 +195,47 @@ class BaseVideoCapture {
   }
 
   /**
-   * Wait for video to be ready and start playing
+   * A permission prompt can outlive the session that opened it.
    */
-  async waitForVideoReady() {
-    await new Promise((resolve) => {
-      this.video.onloadedmetadata = resolve;
-    });
-    this.video.play();
+  async startStream(request, width, height) {
+    this.pendingStart = request;
+    try {
+      const stream = await request;
+      if (this.pendingStart !== request) {
+        stream.getTracks().forEach((track) => track.stop());
+        return null;
+      }
+
+      this.mediaStream = stream;
+      this.initializeElements(width, height);
+      await new Promise((resolve) => {
+        this.finishMetadata = resolve;
+        this.video.addEventListener("loadedmetadata", resolve, { once: true });
+      });
+      if (this.pendingStart !== request) return null;
+
+      this.video.play();
+      this.isStreaming = true;
+      this.startCapturing();
+      return this.video;
+    } finally {
+      if (this.pendingStart === request) {
+        this.pendingStart = null;
+        this.finishMetadata = null;
+      }
+    }
   }
 
   /**
    * Start capturing and sending frames
    */
   startCapturing() {
+    // JPEG encoding and file reads can finish after a stop or restart.
+    const stream = this.mediaStream;
+    const isActive = () => this.isStreaming && this.mediaStream === stream;
+
     const captureFrame = () => {
-      if (!this.isStreaming) return;
+      if (!isActive()) return;
 
       // Draw current frame to canvas
       this.ctx.drawImage(
@@ -221,11 +249,12 @@ class BaseVideoCapture {
       // Convert to JPEG and send
       this.canvas.toBlob(
         (blob) => {
-          if (!blob) return;
+          if (!blob || !isActive()) return;
 
           const reader = new FileReader();
-          reader.onloadend = () => {
-            const base64 = reader.result.split(",")[1];
+          reader.onload = () => {
+            if (!isActive()) return;
+            const base64 = reader.result.substring(reader.result.indexOf(",") + 1);
             if (this.client && this.client.connected) {
               this.client.sendImageMessage(base64, "image/jpeg");
             }
@@ -246,6 +275,9 @@ class BaseVideoCapture {
    */
   stop() {
     this.isStreaming = false;
+    this.pendingStart = null;
+    this.finishMetadata?.();
+    this.finishMetadata = null;
 
     if (this.captureInterval) {
       clearInterval(this.captureInterval);
@@ -301,6 +333,7 @@ class VideoStreamer extends BaseVideoCapture {
    * @param {Object} options - { fps: number, width: number, height: number, facingMode: string, quality: number, deviceId: string }
    */
   async start(options = {}) {
+    if (this.pendingStart || this.isStreaming) return null;
     try {
       const {
         fps = 1,
@@ -327,23 +360,12 @@ class VideoStreamer extends BaseVideoCapture {
         videoConstraints.facingMode = facingMode;
       }
 
-      // Get camera access
-      this.mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: videoConstraints,
-      });
-
-      // Initialize video and canvas elements
-      this.initializeElements(width, height);
-
-      // Wait for video to be ready
-      await this.waitForVideoReady();
-
-      // Start capturing frames
-      this.isStreaming = true;
-      this.startCapturing();
-
-      console.log("📹 Camera streaming started at", fps, "fps");
-      return this.video; // Return video element for preview
+      const video = await this.startStream(
+        navigator.mediaDevices.getUserMedia({ video: videoConstraints }),
+        width,
+        height
+      );
+      return video === this.video ? video : null;
     } catch (error) {
       console.error("Failed to start camera streaming:", error);
       throw error;
@@ -365,6 +387,7 @@ class ScreenCapture extends BaseVideoCapture {
    * @param {Object} options - { fps: number, width: number, height: number, quality: number }
    */
   async start(options = {}) {
+    if (this.pendingStart || this.isStreaming) return null;
     try {
       const {
         fps = 1,
@@ -376,27 +399,22 @@ class ScreenCapture extends BaseVideoCapture {
       this.fps = fps;
       this.quality = quality;
 
-      // Get screen capture permission
-      this.mediaStream = await navigator.mediaDevices.getDisplayMedia({
-        video: {
-          width: { ideal: width },
-          height: { ideal: height },
-        },
-        audio: false,
-      });
-
-      // Initialize video and canvas elements
-      this.initializeElements(width, height);
-
-      // Wait for video to be ready
-      await this.waitForVideoReady();
-
-      // Start capturing frames
-      this.isStreaming = true;
-      this.startCapturing();
+      const video = await this.startStream(
+        navigator.mediaDevices.getDisplayMedia({
+          video: {
+            width: { ideal: width },
+            height: { ideal: height },
+          },
+          audio: false,
+        }),
+        width,
+        height
+      );
+      if (!video || video !== this.video) return null;
 
       // Handle stream end (user stops sharing)
       this.mediaStream.getVideoTracks()[0].onended = () => {
+        if (this.video !== video) return;
         console.log("User stopped screen sharing");
         this.stop();
       };
