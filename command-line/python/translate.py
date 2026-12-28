@@ -47,7 +47,7 @@ async def stream_audio_url(url: str, audio_queue: asyncio.Queue, original_playba
     bytes_sent = 0
 
     try:
-        while True:
+        while not process.stdout.at_eof():
             try:
                 data = await process.stdout.readexactly(chunk_size_bytes)
             except asyncio.IncompleteReadError as eof:
