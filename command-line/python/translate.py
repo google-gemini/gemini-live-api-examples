@@ -47,10 +47,16 @@ async def stream_audio_url(url: str, audio_queue: asyncio.Queue, original_playba
     bytes_sent = 0
 
     try:
-        while True:
-            data = await process.stdout.read(chunk_size_bytes)
-            if not data:
-                break
+        while not process.stdout.at_eof():
+            try:
+                data = await process.stdout.readexactly(chunk_size_bytes)
+            except asyncio.IncompleteReadError as eof:
+                # A pipe read can split a PCM16 sample. Keep the final short block at EOF.
+                data = eof.partial
+                if not data:
+                    break
+                if len(data) % 2:
+                    raise ValueError("Incomplete PCM16 sample at the end of the ffmpeg stream") from eof
             
             await audio_queue.put(data)
             
