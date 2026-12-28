@@ -93,10 +93,21 @@ async def send_realtime(session, audio_queue: asyncio.Queue):
     except asyncio.CancelledError:
         pass
 
+async def receive_turns(session):
+    """The SDK ends each receive iterator at a turn boundary."""
+    while True:
+        received = False
+        async for response in session.receive():
+            received = True
+            yield response
+        if not received:
+            return
+
+
 async def receive_responses(session, audio_queue_output: asyncio.Queue):
     """Receives responses from Gemini, plays audio and prints transcripts."""
     try:
-        async for response in session.receive():
+        async for response in receive_turns(session):
             server_content = response.server_content
             if server_content:
                 # Handle model audio turn data
