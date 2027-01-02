@@ -193,10 +193,17 @@ export class DataChannelVideoSender {
       this.canvas.height = height;
       this.ctx.drawImage(this.videoEl, 0, 0, width, height);
 
+      // Check minimum quality first; skip binary search and downscale immediately if it exceeds the limit.
+      const minBase64 = this.encodeAtQuality(MIN_JPEG_QUALITY);
+      if (!minBase64 || estimateBase64Bytes(minBase64) > MAX_RAW_JPEG_BYTES) {
+        scale *= 0.72;
+        continue;
+      }
+
       // Binary search for highest JPEG quality that stays under MAX_RAW_JPEG_BYTES.
       let low = MIN_JPEG_QUALITY;
       let high = MAX_JPEG_QUALITY;
-      let bestBase64: string | null = null;
+      let bestBase64 = minBase64;
 
       for (let step = 0; step < QUALITY_BINARY_SEARCH_STEPS; step++) {
         const mid = (low + high) / 2;
@@ -210,18 +217,7 @@ export class DataChannelVideoSender {
         }
       }
 
-      if (bestBase64) {
-        return bestBase64;
-      }
-
-      // Check minimum quality before downscaling dimensions further.
-      const minBase64 = this.encodeAtQuality(MIN_JPEG_QUALITY);
-      if (minBase64 && estimateBase64Bytes(minBase64) <= MAX_RAW_JPEG_BYTES) {
-        return minBase64;
-      }
-
-      // Reduce dimensions if high-detail screen share still exceeded ~46 KiB.
-      scale *= 0.72;
+      return bestBase64;
     }
 
     return null;
@@ -230,6 +226,7 @@ export class DataChannelVideoSender {
   private async captureAndSend(): Promise<void> {
     if (this.stopped || this.sending) return;
     if (this.videoEl.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+    if (this.videoEl.videoWidth === 0 || this.videoEl.videoHeight === 0) return;
 
     const now = Date.now();
     let currentLuma: Uint8Array | null = null;
