@@ -1,9 +1,18 @@
 const FRAME_INTERVAL_MS = 1000; // Strict 1 FPS (faster frames are dropped silently)
-const MAX_WIDTH = 640;
-const MAX_HEIGHT = 360;
+const MAX_CAMERA_WIDTH = 640;
+const MAX_CAMERA_HEIGHT = 360;
+const MAX_SCREEN_WIDTH = 1024;
+const MAX_SCREEN_HEIGHT = 576;
 // Keep raw JPEG bytes safely below ~48 KiB so JSON wrapping stays under 64 KiB SCTP limit.
 const MAX_RAW_JPEG_BYTES = 46 * 1024;
-const JPEG_QUALITIES = [0.72, 0.58, 0.45, 0.32] as const;
+const MIN_JPEG_QUALITY = 0.28;
+const MAX_JPEG_QUALITY = 0.85;
+const QUALITY_BINARY_SEARCH_STEPS = 4;
+// Lightweight thumbnail diffing skips redundant static frames while keeping periodic keyframes.
+const DIFF_THUMB_WIDTH = 64;
+const DIFF_THUMB_HEIGHT = 36;
+const DEFAULT_DIFF_THRESHOLD = 1.5; // mean abs luminance delta (0..255)
+const DEFAULT_KEYFRAME_INTERVAL_MS = 10_000;
 
 export type DataChannelVideoSource = "camera" | "screen";
 
@@ -13,6 +22,14 @@ export interface VideoFrameSenderOptions {
   sendFrame: (jpegBase64: string) => Promise<void>;
   onEnded?: () => void;
   onError?: (error: Error) => void;
+  /** Skip encoding/sending unchanged frames (default: true for screen, false for camera). */
+  skipUnchangedFrames?: boolean;
+  /** Mean absolute luma delta (0..255) below which a frame is considered unchanged. */
+  diffThreshold?: number;
+  /** Force a periodic keyframe even when static (ms). */
+  keyframeIntervalMs?: number;
+  /** Optional telemetry callback invoked when a duplicate static frame is skipped. */
+  onFrameSkipped?: (meanAbsDiff: number) => void;
 }
 
 function estimateBase64Bytes(base64: string): number {
@@ -33,10 +50,18 @@ export class DataChannelVideoSender {
   private readonly sendFrame: (jpegBase64: string) => Promise<void>;
   private readonly onEnded?: () => void;
   private readonly onError?: (error: Error) => void;
+  private readonly skipUnchangedFrames: boolean;
+  private readonly diffThreshold: number;
+  private readonly keyframeIntervalMs: number;
+  private readonly onFrameSkipped?: (meanAbsDiff: number) => void;
 
   private videoEl: HTMLVideoElement;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D | null;
+  private diffCanvas: HTMLCanvasElement;
+  private diffCtx: CanvasRenderingContext2D | null;
+  private prevLuma: Uint8Array | null = null;
+  private lastSentAtMs = 0;
   private timerId: number | null = null;
   private sending = false;
   private stopped = false;
@@ -47,6 +72,12 @@ export class DataChannelVideoSender {
     this.sendFrame = options.sendFrame;
     this.onEnded = options.onEnded;
     this.onError = options.onError;
+    this.skipUnchangedFrames =
+      options.skipUnchangedFrames ?? options.source === "screen";
+    this.diffThreshold = options.diffThreshold ?? DEFAULT_DIFF_THRESHOLD;
+    this.keyframeIntervalMs =
+      options.keyframeIntervalMs ?? DEFAULT_KEYFRAME_INTERVAL_MS;
+    this.onFrameSkipped = options.onFrameSkipped;
 
     this.videoEl = document.createElement("video");
     this.videoEl.srcObject = this.stream;
@@ -55,6 +86,13 @@ export class DataChannelVideoSender {
 
     this.canvas = document.createElement("canvas");
     this.ctx = this.canvas.getContext("2d");
+
+    this.diffCanvas = document.createElement("canvas");
+    this.diffCanvas.width = DIFF_THUMB_WIDTH;
+    this.diffCanvas.height = DIFF_THUMB_HEIGHT;
+    this.diffCtx = this.diffCanvas.getContext("2d", {
+      willReadFrequently: true,
+    });
 
     for (const track of this.stream.getVideoTracks()) {
       track.addEventListener("ended", this.handleTrackEnded);
@@ -90,6 +128,8 @@ export class DataChannelVideoSender {
     }
 
     this.videoEl.srcObject = null;
+    this.prevLuma = null;
+    this.lastSentAtMs = 0;
   }
 
   private readonly handleTrackEnded = (): void => {
@@ -98,14 +138,54 @@ export class DataChannelVideoSender {
     this.onEnded?.();
   };
 
+  private computeFrameLuma(): Uint8Array | null {
+    if (!this.diffCtx) return null;
+    this.diffCtx.drawImage(
+      this.videoEl,
+      0,
+      0,
+      DIFF_THUMB_WIDTH,
+      DIFF_THUMB_HEIGHT,
+    );
+    const { data } = this.diffCtx.getImageData(
+      0,
+      0,
+      DIFF_THUMB_WIDTH,
+      DIFF_THUMB_HEIGHT,
+    );
+    const luma = new Uint8Array(DIFF_THUMB_WIDTH * DIFF_THUMB_HEIGHT);
+    for (let i = 0, p = 0; i < luma.length; i++, p += 4) {
+      // Fast integer Rec.601 luma approximation
+      luma[i] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+    }
+    return luma;
+  }
+
+  private meanAbsDiff(a: Uint8Array, b: Uint8Array): number {
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) {
+      sum += Math.abs(a[i] - b[i]);
+    }
+    return sum / a.length;
+  }
+
+  private encodeAtQuality(quality: number): string | null {
+    const dataUrl = this.canvas.toDataURL("image/jpeg", quality);
+    const commaIndex = dataUrl.indexOf(",");
+    if (commaIndex === -1) return null;
+    return dataUrl.slice(commaIndex + 1);
+  }
+
   private encodeUnderLimit(sourceWidth: number, sourceHeight: number): string | null {
     if (!this.ctx || sourceWidth === 0 || sourceHeight === 0) {
       return null;
     }
 
-    let scale = Math.min(1, MAX_WIDTH / sourceWidth, MAX_HEIGHT / sourceHeight);
+    const maxW = this.source === "screen" ? MAX_SCREEN_WIDTH : MAX_CAMERA_WIDTH;
+    const maxH = this.source === "screen" ? MAX_SCREEN_HEIGHT : MAX_CAMERA_HEIGHT;
+    let scale = Math.min(1, maxW / sourceWidth, maxH / sourceHeight);
 
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       const width = Math.max(160, Math.round(sourceWidth * scale));
       const height = Math.max(90, Math.round(sourceHeight * scale));
 
@@ -113,18 +193,31 @@ export class DataChannelVideoSender {
       this.canvas.height = height;
       this.ctx.drawImage(this.videoEl, 0, 0, width, height);
 
-      for (const quality of JPEG_QUALITIES) {
-        const dataUrl = this.canvas.toDataURL("image/jpeg", quality);
-        const commaIndex = dataUrl.indexOf(",");
-        if (commaIndex === -1) continue;
-        const base64 = dataUrl.slice(commaIndex + 1);
+      // Check minimum quality first; skip binary search and downscale immediately if it exceeds the limit.
+      const minBase64 = this.encodeAtQuality(MIN_JPEG_QUALITY);
+      if (!minBase64 || estimateBase64Bytes(minBase64) > MAX_RAW_JPEG_BYTES) {
+        scale *= 0.72;
+        continue;
+      }
+
+      // Binary search for highest JPEG quality that stays under MAX_RAW_JPEG_BYTES.
+      let low = MIN_JPEG_QUALITY;
+      let high = MAX_JPEG_QUALITY;
+      let bestBase64 = minBase64;
+
+      for (let step = 0; step < QUALITY_BINARY_SEARCH_STEPS; step++) {
+        const mid = (low + high) / 2;
+        const base64 = this.encodeAtQuality(mid);
+        if (!base64) continue;
         if (estimateBase64Bytes(base64) <= MAX_RAW_JPEG_BYTES) {
-          return base64;
+          bestBase64 = base64;
+          low = mid;
+        } else {
+          high = mid;
         }
       }
 
-      // Reduce dimensions if high-detail screen share still exceeded ~46 KiB.
-      scale *= 0.72;
+      return bestBase64;
     }
 
     return null;
@@ -133,6 +226,23 @@ export class DataChannelVideoSender {
   private async captureAndSend(): Promise<void> {
     if (this.stopped || this.sending) return;
     if (this.videoEl.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+    if (this.videoEl.videoWidth === 0 || this.videoEl.videoHeight === 0) return;
+
+    const now = Date.now();
+    let currentLuma: Uint8Array | null = null;
+    if (this.skipUnchangedFrames) {
+      currentLuma = this.computeFrameLuma();
+      const keyframeDue =
+        this.lastSentAtMs === 0 ||
+        now - this.lastSentAtMs >= this.keyframeIntervalMs;
+      if (currentLuma && this.prevLuma && !keyframeDue) {
+        const diff = this.meanAbsDiff(currentLuma, this.prevLuma);
+        if (diff < this.diffThreshold) {
+          this.onFrameSkipped?.(diff);
+          return;
+        }
+      }
+    }
 
     const jpegBase64 = this.encodeUnderLimit(
       this.videoEl.videoWidth,
@@ -143,6 +253,10 @@ export class DataChannelVideoSender {
     this.sending = true;
     try {
       await this.sendFrame(jpegBase64);
+      this.lastSentAtMs = now;
+      if (currentLuma) {
+        this.prevLuma = currentLuma;
+      }
     } catch (error) {
       if (!this.stopped) {
         this.onError?.(
